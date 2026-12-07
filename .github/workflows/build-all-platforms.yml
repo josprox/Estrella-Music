@@ -288,23 +288,23 @@ jobs:
           $smtcCmake = Join-Path $smtcWindows.FullName 'CMakeLists.txt'
           $smtcContent = (Get-Content -Raw $smtcCmake).Replace("`r`n", "`n")
           $originalExtraction = @'
-file(REMOVE_RECURSE ${LibRoot})
-file(MAKE_DIRECTORY ${LibRoot})
-execute_process(
-  COMMAND ${CMAKE_COMMAND} -E tar xzf ${ArchivePath}
-  WORKING_DIRECTORY ${LibRoot}
-)
-'@
+          file(REMOVE_RECURSE ${LibRoot})
+          file(MAKE_DIRECTORY ${LibRoot})
+          execute_process(
+            COMMAND ${CMAKE_COMMAND} -E tar xzf ${ArchivePath}
+            WORKING_DIRECTORY ${LibRoot}
+          )
+          '@
           $cachedExtraction = @'
-if(NOT EXISTS "${LibRoot}/${FLUTTER_TARGET_PLATFORM}/smtc_windows.dll")
-  file(REMOVE_RECURSE ${LibRoot})
-  file(MAKE_DIRECTORY ${LibRoot})
-  execute_process(
-    COMMAND ${CMAKE_COMMAND} -E tar xzf ${ArchivePath}
-    WORKING_DIRECTORY ${LibRoot}
-  )
-endif()
-'@
+          if(NOT EXISTS "${LibRoot}/${FLUTTER_TARGET_PLATFORM}/smtc_windows.dll")
+            file(REMOVE_RECURSE ${LibRoot})
+            file(MAKE_DIRECTORY ${LibRoot})
+            execute_process(
+              COMMAND ${CMAKE_COMMAND} -E tar xzf ${ArchivePath}
+              WORKING_DIRECTORY ${LibRoot}
+            )
+          endif()
+          '@
           if (-not $smtcContent.Contains($originalExtraction)) { throw 'Unexpected smtc_windows CMake layout.' }
           Set-Content -NoNewline $smtcCmake $smtcContent.Replace($originalExtraction, $cachedExtraction)
       - name: Build Windows application
