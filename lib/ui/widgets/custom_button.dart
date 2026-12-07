@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:estrella_music/generated/l10n.dart';
 
 class ProceedButton extends StatelessWidget {

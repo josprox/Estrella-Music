@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:audio_service/audio_service.dart' show MediaItem;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/models/thumbnail.dart';
 import 'package:estrella_music/utils/helpers/helper.dart';

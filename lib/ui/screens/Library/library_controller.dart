@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/ui/widgets/snackbar.dart';
 import 'package:estrella_music/services/storage/sqlite_store.dart';
@@ -496,7 +496,7 @@ class LibraryPlaylistsController extends GetxController
         dialogTitle: S.current.importPlaylist,
       );
 
-      if (result == null || result.files.isEmpty) {
+      if (result.isEmpty) {
         // User cancelled the picker
         if (Get.isDialogOpen ?? false) {
           Get.back();
@@ -508,7 +508,7 @@ class LibraryPlaylistsController extends GetxController
 
       importProgress.value = 0.2;
 
-      final file = File(result.files.single.path!);
+      final file = File(result.single.path!);
       if (!await file.exists()) {
         throw FileSystemException(S.current.fileNotFound);
       }
@@ -1099,7 +1099,8 @@ class LibraryArtistsController extends GetxController {
       }
 
       if (foundThumbnail.isEmpty) {
-        final cachedThumb = thumbBox.get(artist.browseId) ?? thumbBox.get(cacheKey);
+        final cachedThumb =
+            thumbBox.get(artist.browseId) ?? thumbBox.get(cacheKey);
         if (cachedThumb is String && cachedThumb.isNotEmpty) {
           foundThumbnail = cachedThumb;
         }
@@ -1160,14 +1161,16 @@ class LibraryArtistsController extends GetxController {
 
         // 2. Si aún no se encontró, buscar el artista por nombre en el catálogo
         if (foundThumbnail.isEmpty && artist.name.trim().isNotEmpty) {
-          final results = await _musicServices.search(artist.name, filter: 'artists');
+          final results =
+              await _musicServices.search(artist.name, filter: 'artists');
           for (final value in results.values) {
             if (value is! List) continue;
             for (final item in value.whereType<Artist>()) {
               if (item.name.toLowerCase() == artist.name.toLowerCase() &&
                   item.thumbnailUrl.isNotEmpty) {
                 foundThumbnail = item.thumbnailUrl;
-                if (item.browseId.isNotEmpty && resolvedBrowseId.startsWith('LOCAL_ARTIST_')) {
+                if (item.browseId.isNotEmpty &&
+                    resolvedBrowseId.startsWith('LOCAL_ARTIST_')) {
                   resolvedBrowseId = item.browseId;
                 }
                 break;
@@ -1213,7 +1216,9 @@ class LibraryArtistsController extends GetxController {
     const chunkSize = 6;
     for (var i = 0; i < pendingIndices.length; i += chunkSize) {
       if (revision != _tastePhotoRevision) return;
-      final end = (i + chunkSize < pendingIndices.length) ? i + chunkSize : pendingIndices.length;
+      final end = (i + chunkSize < pendingIndices.length)
+          ? i + chunkSize
+          : pendingIndices.length;
       final chunk = pendingIndices.sublist(i, end);
 
       await Future.wait(chunk.map((idx) => resolveArtistPhoto(idx)));

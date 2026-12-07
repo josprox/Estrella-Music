@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_lyric/flutter_lyric.dart';
 import 'package:get/get.dart';
 
@@ -23,11 +23,6 @@ class _LyricsWidgetState extends State<LyricsWidget> {
   @override
   void initState() {
     super.initState();
-    if (widget.isFull) {
-      _lyricController.setOnTapLineCallback((position) {
-        Get.find<PlayerController>().seek(position);
-      });
-    }
   }
 
   @override
@@ -40,7 +35,7 @@ class _LyricsWidgetState extends State<LyricsWidget> {
     if (_lastSynced != synced || _lastTranslation != translation) {
       _lastSynced = synced;
       _lastTranslation = translation;
-      _lyricController.loadLyric(synced, translationLyric: translation);
+      _lyricController.load(synced, translation: translation);
     }
   }
 
@@ -79,23 +74,18 @@ class _LyricsWidgetState extends State<LyricsWidget> {
         _syncLyrics(
             synced, (showTranslation && tSynced.isNotEmpty) ? tSynced : null);
         _lyricController
-            .setProgress(playerController.progressBarStatus.value.current);
+            .setPosition(playerController.progressBarStatus.value.current);
 
-        final align = currentAlign == LyricAlign.left
-            ? TextAlign.left
-            : TextAlign.center;
-        final crossAlign = currentAlign == LyricAlign.left
-            ? CrossAxisAlignment.start
-            : CrossAxisAlignment.center;
-
-        final lyricStyle = LyricStyles.default1.copyWith(
+        final align =
+            currentAlign == LyricAlign.left ? TextAlign.left : TextAlign.center;
+        final lyricStyle = LyricPresets.aurora.copyWith(
           textStyle: TextStyle(
             color: colorScheme.onSurface.withValues(alpha: 0.40),
             fontSize: 18 * currentScale,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.2,
           ),
-          activeStyle: TextStyle(
+          activeTextStyle: TextStyle(
             color: colorScheme.onSurface,
             fontSize: 25 * currentScale,
             fontWeight: FontWeight.w900,
@@ -107,39 +97,39 @@ class _LyricsWidgetState extends State<LyricsWidget> {
               ),
             ],
           ),
-          translationStyle: TextStyle(
+          translationTextStyle: TextStyle(
             color: colorScheme.onSurface.withValues(alpha: 0.5),
             fontSize: 14 * currentScale,
             fontWeight: FontWeight.w500,
           ),
-          translationActiveColor: colorScheme.onSurface.withValues(alpha: 0.85),
+          activeTranslationTextStyle:
+              TextStyle(color: colorScheme.onSurface.withValues(alpha: 0.85)),
           textAlign: align,
-          contentAlignment: crossAlign,
-          lineGap: widget.isFull ? 28 * currentScale : 20 * currentScale,
-          contentPadding: widget.isFull
+          contentAlignment: currentAlign == LyricAlign.left
+              ? LyricContentAlignment.start
+              : LyricContentAlignment.center,
+          lineSpacing: widget.isFull ? 28 * currentScale : 20 * currentScale,
+          padding: widget.isFull
               ? const EdgeInsets.only(top: 80, bottom: 80, left: 16, right: 16)
               : const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
-          anchorPosition: 0.48,
-          activeAnchorPosition: 0.48,
-          fadeRange: FadeRange(top: 0, bottom: 0),
-          selectedColor: colorScheme.onSurface,
-          selectedTranslationColor:
+          activeAnchor: const LyricAnchor.fraction(0.48),
+          selectionAnchor: const LyricAnchor.fraction(0.48),
+          edgeFade: const LyricEdgeFade.pixels(top: 0, bottom: 0),
+          selectedTextColor: colorScheme.onSurface,
+          selectedTranslationTextColor:
               colorScheme.onSurface.withValues(alpha: 0.85),
-          activeHighlightColor: null,
-          enableSwitchAnimation: true,
-          switchEnterDuration: const Duration(milliseconds: 320),
-          switchExitDuration: const Duration(milliseconds: 320),
-          switchEnterCurve: Curves.easeOutCubic,
-          switchExitCurve: Curves.easeInCubic,
-          scrollDuration: const Duration(milliseconds: 400),
-          scrollCurve: Curves.easeOutCubic,
+          scrollAnimation: const LyricScrollAnimation.fixed(
+              duration: Duration(milliseconds: 400)),
         );
 
         content = Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: LyricView(
             controller: _lyricController,
-            style: lyricStyle,
+            preset: lyricStyle,
+            onLineTap: widget.isFull
+                ? (details) => playerController.seek(details.seekPosition)
+                : null,
           ),
         );
       } else if (hasPlain || (mode == 1 && !hasSynced)) {

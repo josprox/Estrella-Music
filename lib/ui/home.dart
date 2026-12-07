@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
@@ -17,6 +17,7 @@ import 'widgets/sliding_up_panel.dart';
 import 'widgets/snackbar.dart';
 import 'widgets/up_next_queue.dart';
 import 'package:estrella_music/generated/l10n.dart';
+import 'package:estrella_music/ui/theme/app_layout.dart';
 
 class Home extends StatelessWidget {
   const Home({super.key});
@@ -30,7 +31,7 @@ class Home extends StatelessWidget {
     final homeScreenController = Get.find<HomeScreenController>();
     var isHandlingBack = false;
     final size = MediaQuery.of(context).size;
-    final isWideScreen = size.width > 800;
+    final isWideScreen = !AppLayout.isCompact(context);
     if (!playerController.initFlagForPlayer) {
       if (isWideScreen) {
         playerController.playerPanelMinHeight.value =

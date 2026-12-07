@@ -36,8 +36,9 @@ void main() {
       );
 
       expect(streamingData.playable, isTrue);
-      expect(streamingData.audio?.url, 'https://stream.example.com/track_123.mp4');
-      expect(streamingData.audio?.headers?['User-Agent'], 'EstrellaMusic');
+      expect(
+          streamingData.audio?.url, 'https://stream.example.com/track_123.mp4');
+      expect(streamingData.audio?.headers['User-Agent'], 'EstrellaMusic');
 
       // The resolved MediaItem must maintain original title, artist, album, artUri
       final updatedItem = originalItem.copyWith(
@@ -53,10 +54,13 @@ void main() {
       expect(updatedItem.artist, originalItem.artist);
       expect(updatedItem.album, originalItem.album);
       expect(updatedItem.artUri, originalItem.artUri);
-      expect(updatedItem.extras?['url'], 'https://stream.example.com/track_123.mp4');
+      expect(updatedItem.extras?['url'],
+          'https://stream.example.com/track_123.mp4');
     });
 
-    test('generateNewUrl bypasses cached url check to prevent stale audio reproduction', () {
+    test(
+        'generateNewUrl bypasses cached url check to prevent stale audio reproduction',
+        () {
       bool shouldCheckCache({
         required bool offlineReplacementUrl,
         required bool generateNewUrl,
@@ -86,7 +90,8 @@ void main() {
           hasCachedSong: true,
         ),
         isFalse,
-        reason: 'When generating new URL, cached file must be bypassed to avoid playing expired/stale audio',
+        reason:
+            'When generating new URL, cached file must be bypassed to avoid playing expired/stale audio',
       );
     });
   });

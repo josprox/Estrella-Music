@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:get/get.dart';
 import 'package:estrella_music/utils/helpers/helper.dart';
 import 'package:smtc_windows/smtc_windows.dart';
@@ -7,6 +9,7 @@ import 'package:estrella_music/ui/player/player_controller.dart';
 class WindowsAudioService extends GetxService {
   late SMTCWindows smtc;
   final playerController = Get.find<PlayerController>();
+  final List<StreamSubscription<dynamic>> _subscriptions = [];
 
   @override
   void onInit() {
@@ -19,7 +22,7 @@ class WindowsAudioService extends GetxService {
       enabled: false,
     );
     try {
-      smtc.buttonPressStream.listen((event) {
+      _subscriptions.add(smtc.buttonPressStream.listen((event) {
         switch (event) {
           case PressedButton.play:
             playerController.play();
@@ -39,12 +42,12 @@ class WindowsAudioService extends GetxService {
           default:
             break;
         }
-      });
+      }));
     } catch (e) {
       printERROR("Error: $e");
     }
 
-    playerController.buttonState.listen((state) {
+    _subscriptions.add(playerController.buttonState.listen((state) {
       switch (state) {
         case PlayButtonState.playing:
           smtc.setPlaybackStatus(PlaybackStatus.Playing);
@@ -56,13 +59,13 @@ class WindowsAudioService extends GetxService {
           smtc.setPlaybackStatus(PlaybackStatus.Paused);
           break;
       }
-    });
+    }));
 
-    playerController.progressBarStatus.listen((status) {
+    _subscriptions.add(playerController.progressBarStatus.listen((status) {
       smtc.setPosition(status.current);
-    });
+    }));
 
-    playerController.currentSong.listen((song) async {
+    _subscriptions.add(playerController.currentSong.listen((song) async {
       if (song != null) {
         if (!smtc.enabled) await smtc.enableSmtc();
         await smtc.updateMetadata(
@@ -71,16 +74,20 @@ class WindowsAudioService extends GetxService {
             album: song.album,
             albumArtist: song.artist,
             artist: song.artist,
-            thumbnail: song.artUri.toString(),
+            thumbnail: song.artUri?.toString() ?? '',
           ),
         );
         smtc.setEndTime(playerController.progressBarStatus.value.total);
       }
-    });
+    }));
   }
 
   @override
   void onClose() {
+    for (final subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _subscriptions.clear();
     smtc.clearMetadata();
     smtc.disableSmtc();
     smtc.dispose();

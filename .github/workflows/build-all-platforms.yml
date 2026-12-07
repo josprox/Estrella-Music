@@ -116,7 +116,7 @@ jobs:
           if [[ -n "$ENV_FILE_CONTENT" ]]; then
             printf '%s' "$ENV_FILE_CONTENT" > .env
           else
-            printf '%s\n' 'API_URL=https://emusic.joss.red' > .env
+            printf '%s\n' '# Remote endpoints are optional for local mode.' > .env
           fi
       - run: flutter pub get
       - run: dart analyze lib
@@ -141,7 +141,7 @@ jobs:
         env:
           ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
         run: |
-          if [[ -n "$ENV_FILE_CONTENT" ]]; then printf '%s' "$ENV_FILE_CONTENT" > .env; else printf '%s\n' 'API_URL=https://emusic.joss.red' > .env; fi
+          if [[ -n "$ENV_FILE_CONTENT" ]]; then printf '%s' "$ENV_FILE_CONTENT" > .env; else printf '%s\n' '# Remote endpoints are optional for local mode.' > .env; fi
       - name: Configure Firebase
         shell: bash
         env:
@@ -221,7 +221,7 @@ jobs:
         env:
           ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
         run: |
-          if [[ -n "$ENV_FILE_CONTENT" ]]; then printf '%s' "$ENV_FILE_CONTENT" > .env; else printf '%s\n' 'API_URL=https://emusic.joss.red' > .env; fi
+          if [[ -n "$ENV_FILE_CONTENT" ]]; then printf '%s' "$ENV_FILE_CONTENT" > .env; else printf '%s\n' '# Remote endpoints are optional for local mode.' > .env; fi
       - run: flutter pub get
       - name: Build Linux application
         run: flutter build linux --release
@@ -262,8 +262,51 @@ jobs:
         env:
           ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
         run: |
-          if [[ -n "$ENV_FILE_CONTENT" ]]; then printf '%s' "$ENV_FILE_CONTENT" > .env; else printf '%s\n' 'API_URL=https://emusic.joss.red' > .env; fi
+          if [[ -n "$ENV_FILE_CONTENT" ]]; then printf '%s' "$ENV_FILE_CONTENT" > .env; else printf '%s\n' '# Remote endpoints are optional for local mode.' > .env; fi
       - run: flutter pub get
+      - name: Prepare native plugin libraries
+        shell: pwsh
+        run: |
+          $pluginWindows = Get-ChildItem "$env:LOCALAPPDATA\Pub\Cache\hosted\pub.dev\audiotags-*\windows" -Directory |
+            Sort-Object Name -Descending |
+            Select-Object -First 1
+          if ($null -eq $pluginWindows) { throw 'audiotags Windows plugin was not found after flutter pub get.' }
+          $dll = Join-Path $pluginWindows.FullName 'audiotags.dll'
+          if (-not (Test-Path $dll)) {
+            tar.exe -xzf (Join-Path $pluginWindows.FullName 'windows.tar.gz') -C $pluginWindows.FullName
+          }
+          $smtcWindows = Get-ChildItem "$env:LOCALAPPDATA\Pub\Cache\hosted\pub.dev\smtc_windows-*\windows" -Directory |
+            Sort-Object Name -Descending |
+            Select-Object -First 1
+          if ($null -eq $smtcWindows) { throw 'smtc_windows plugin was not found after flutter pub get.' }
+          $smtcRoot = Join-Path $smtcWindows.FullName 'smtc_windows-v0.1.3'
+          $smtcDll = Join-Path $smtcRoot 'windows-x64\smtc_windows.dll'
+          if (-not (Test-Path $smtcDll)) {
+            New-Item -ItemType Directory -Force -Path $smtcRoot | Out-Null
+            tar.exe -xzf (Join-Path $smtcWindows.FullName 'smtc_windows-v0.1.3.tar.gz') -C $smtcRoot
+          }
+          $smtcCmake = Join-Path $smtcWindows.FullName 'CMakeLists.txt'
+          $smtcContent = (Get-Content -Raw $smtcCmake).Replace("`r`n", "`n")
+          $originalExtraction = @'
+file(REMOVE_RECURSE ${LibRoot})
+file(MAKE_DIRECTORY ${LibRoot})
+execute_process(
+  COMMAND ${CMAKE_COMMAND} -E tar xzf ${ArchivePath}
+  WORKING_DIRECTORY ${LibRoot}
+)
+'@
+          $cachedExtraction = @'
+if(NOT EXISTS "${LibRoot}/${FLUTTER_TARGET_PLATFORM}/smtc_windows.dll")
+  file(REMOVE_RECURSE ${LibRoot})
+  file(MAKE_DIRECTORY ${LibRoot})
+  execute_process(
+    COMMAND ${CMAKE_COMMAND} -E tar xzf ${ArchivePath}
+    WORKING_DIRECTORY ${LibRoot}
+  )
+endif()
+'@
+          if (-not $smtcContent.Contains($originalExtraction)) { throw 'Unexpected smtc_windows CMake layout.' }
+          Set-Content -NoNewline $smtcCmake $smtcContent.Replace($originalExtraction, $cachedExtraction)
       - name: Build Windows application
         run: flutter build windows --release
       - name: Package Windows application
@@ -297,7 +340,7 @@ jobs:
         env:
           ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
         run: |
-          if [[ -n "$ENV_FILE_CONTENT" ]]; then printf '%s' "$ENV_FILE_CONTENT" > .env; else printf '%s\n' 'API_URL=https://emusic.joss.red' > .env; fi
+          if [[ -n "$ENV_FILE_CONTENT" ]]; then printf '%s' "$ENV_FILE_CONTENT" > .env; else printf '%s\n' '# Remote endpoints are optional for local mode.' > .env; fi
       - run: flutter pub get
       - name: Patch audiotags podspec
         shell: bash

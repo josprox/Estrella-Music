@@ -273,7 +273,9 @@ class SyncService extends GetxService {
         return 'http://10.0.2.2:9000';
       }
     }
-    return dotenv.env['EMUSICWEB'] ?? _authService.baseUrl;
+    // eMusic is profile-scoped. Joss Red provides identity only and must not
+    // become an implicit music-sync endpoint when the profile has no server.
+    return null;
   }
 
   Future<void> enableCloudMode() async {

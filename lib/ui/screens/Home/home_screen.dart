@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 
 import '/ui/screens/Search/search_screen_controller.dart';
@@ -22,6 +22,7 @@ import 'package:estrella_music/ui/screens/Friends/friends_management_screen.dart
 import '/models/quick_picks.dart';
 
 import '/ui/theme/app_spacing.dart';
+import 'package:estrella_music/ui/theme/app_layout.dart';
 import 'package:estrella_music/ui/widgets/home_custom_sections.dart';
 import 'package:estrella_music/ui/widgets/suggested_playlist_carousel.dart';
 import 'package:estrella_music/generated/l10n.dart';
@@ -77,7 +78,8 @@ class HomeScreen extends StatelessWidget {
       body: Obx(
         () => Row(
           children: [
-            settingsScreenController.isBottomNavBarEnabled.isFalse
+            settingsScreenController.isBottomNavBarEnabled.isFalse &&
+                    AppLayout.isExpanded(context)
                 ? const SideNavBar()
                 : const SizedBox(width: 0),
             Expanded(

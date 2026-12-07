@@ -18,13 +18,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Create .env file
+      - name: Create environment file
         shell: bash
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
         run: |
-          if [ -z "${{ secrets.ENV_FILE }}" ]; then
-            echo "API_URL=https://emusic.josprox.com" > .env
+          if [ -z "$ENV_FILE_CONTENT" ]; then
+            printf '%s\n' '# Remote endpoints are optional for local mode.' > .env
           else
-            echo "${{ secrets.ENV_FILE }}" > .env
+            printf '%s' "$ENV_FILE_CONTENT" > .env
           fi
 
       - name: Setup Flutter
@@ -35,6 +37,50 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Prepare native plugin libraries
+        shell: pwsh
+        run: |
+          $pluginWindows = Get-ChildItem "$env:LOCALAPPDATA\Pub\Cache\hosted\pub.dev\audiotags-*\windows" -Directory |
+            Sort-Object Name -Descending |
+            Select-Object -First 1
+          if ($null -eq $pluginWindows) { throw 'audiotags Windows plugin was not found after flutter pub get.' }
+          $dll = Join-Path $pluginWindows.FullName 'audiotags.dll'
+          if (-not (Test-Path $dll)) {
+            tar.exe -xzf (Join-Path $pluginWindows.FullName 'windows.tar.gz') -C $pluginWindows.FullName
+          }
+          $smtcWindows = Get-ChildItem "$env:LOCALAPPDATA\Pub\Cache\hosted\pub.dev\smtc_windows-*\windows" -Directory |
+            Sort-Object Name -Descending |
+            Select-Object -First 1
+          if ($null -eq $smtcWindows) { throw 'smtc_windows plugin was not found after flutter pub get.' }
+          $smtcRoot = Join-Path $smtcWindows.FullName 'smtc_windows-v0.1.3'
+          $smtcDll = Join-Path $smtcRoot 'windows-x64\smtc_windows.dll'
+          if (-not (Test-Path $smtcDll)) {
+            New-Item -ItemType Directory -Force -Path $smtcRoot | Out-Null
+            tar.exe -xzf (Join-Path $smtcWindows.FullName 'smtc_windows-v0.1.3.tar.gz') -C $smtcRoot
+          }
+          $smtcCmake = Join-Path $smtcWindows.FullName 'CMakeLists.txt'
+          $smtcContent = (Get-Content -Raw $smtcCmake).Replace("`r`n", "`n")
+          $originalExtraction = @'
+file(REMOVE_RECURSE ${LibRoot})
+file(MAKE_DIRECTORY ${LibRoot})
+execute_process(
+  COMMAND ${CMAKE_COMMAND} -E tar xzf ${ArchivePath}
+  WORKING_DIRECTORY ${LibRoot}
+)
+'@
+          $cachedExtraction = @'
+if(NOT EXISTS "${LibRoot}/${FLUTTER_TARGET_PLATFORM}/smtc_windows.dll")
+  file(REMOVE_RECURSE ${LibRoot})
+  file(MAKE_DIRECTORY ${LibRoot})
+  execute_process(
+    COMMAND ${CMAKE_COMMAND} -E tar xzf ${ArchivePath}
+    WORKING_DIRECTORY ${LibRoot}
+  )
+endif()
+'@
+          if (-not $smtcContent.Contains($originalExtraction)) { throw 'Unexpected smtc_windows CMake layout.' }
+          Set-Content -NoNewline $smtcCmake $smtcContent.Replace($originalExtraction, $cachedExtraction)
 
       - name: Build Windows Application
         run: flutter build windows --release

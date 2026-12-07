@@ -16,7 +16,7 @@ publish_to: "none" # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 2.4.5+77
+version: 2.4.6+78
 
 environment:
   sdk: ">=3.1.5 <4.0.0"
@@ -30,36 +30,37 @@ environment:
 dependencies:
   animations: ^3.0.0
   google_nav_bar: ^5.0.7
-  flutter_animate: ^4.5.0
-  app_links: ^7.2.1
-  archive: ^4.3.0
-  audio_service: ^0.18.17
+  flutter_animate: ^4.5.2
+  app_links: ^7.2.2
+  archive: ^4.6.0
+  audio_service: ^0.18.19
   flutter_foreground_task: ^11.0.3
   audio_service_mpris: ^0.2.1
   audio_video_progress_bar: ^2.0.3
-  audiotags: ^1.4.1
-  buttons_tabbar: ^1.3.13
-  cached_network_image: ^4.0.2
-  dio: ^5.7.0
-  file_picker: ^11.0.3
+  audiotags: ^1.4.2
+  buttons_tabbar: ^2.0.0
+  cached_network_image: ^4.0.7
+  dio: ^5.11.1
+  file_picker: ^13.3.3
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
+  cupertino_icons: ^2.0.0
+  cupertino_ui: ^1.1.1
   flutter_dotenv: ^6.0.1
-  firebase_core: ^4.6.0
-  firebase_messaging: ^16.4.1
+  firebase_core: ^5.1.0
+  firebase_messaging: ^17.0.1
   flutter_keyboard_visibility: ^7.0.1
-  flutter_lyric: ^3.0.8
-  flutter_slidable: ^4.0.3
-  flutter_secure_storage: ^10.3.4
-  get: ^4.7.1
+  flutter_lyric: ^4.1.0
+  flutter_slidable: ^5.2.0
+  flutter_secure_storage: ^11.2.0
+  get: ^4.7.3
   google_fonts: ^9.0.0
   hive: ^2.2.3
-  html: ^0.15.6
-  http: ^1.3.0
-  ionicons: ^0.2.2
-  android_intent_plus: ^5.0.1
-  device_info_plus: ^11.0.0
+  html: ^0.15.7
+  http: ^1.6.0
+  ionicons: ^0.2.3
+  android_intent_plus: ^6.1.0
+  device_info_plus: ^13.3.0
   just_audio: ^0.10.6
   just_audio_media_kit:
     git:
@@ -68,46 +69,46 @@ dependencies:
   palette_generator: ^0.3.3+4
   dart_discord_presence: any
   xml: any
-  path: ^1.8.3
-  path_provider: ^2.1.1
+  path: ^1.9.1
+  path_provider: ^2.1.6
   permission_handler: ^13.0.2
-  share_plus: ^12.0.2
-  sqlite3: ^3.6.0
+  share_plus: ^13.3.1
+  sqlite3: ^3.9.1
   sqlite3_flutter_libs: ^0.6.0+eol
-  package_info_plus: ^9.0.1
-  wakelock_plus: ^1.3.3
+  package_info_plus: ^10.2.2
+  wakelock_plus: ^1.8.0
   shimmer: ^4.0.0
   sidebar_with_animation:
     git:
       url: https://github.com/anandnet/animated_side_bar.git
       branch: main
       ref: b53567a42b4ba3793a3cf00d478bdba0ecce33d7
-  smtc_windows: ^0.1.2
-  restart_app: ^1.2.1
-  toggle_switch: ^2.1.0
-  tray_manager: ^0.7.0
-  url_launcher: ^6.2.1
+  smtc_windows: ^0.1.3
+  restart_app: ^1.10.2
+  tray_manager: ^0.9.0
+  url_launcher: ^6.3.3
   widget_marquee: ^0.0.8
-  window_manager: ^0.5.2
-  intl: ^0.20.2
+  window_manager: ^0.7.0
+  intl: ^0.20.3
   flutter_localizations:
     sdk: flutter
   flutter_launcher_icons: ^0.14.4
   rxdart: any
   media_kit: any
   workmanager: ^0.10.10
-  flutter_local_notifications: ^22.3.1
-  flutter_markdown_plus: ^1.0.9
+  flutter_local_notifications: ^23.0.1
+  flutter_markdown_plus: ^1.0.12
   dynamic_color: ^2.1.0
-  record: ^7.1.1
+  record: ^7.2.0
   rename_app: ^1.6.6
-  flutter_native_splash: ^2.4.4
+  flutter_native_splash: ^2.4.8
   open_file: ^4.0.0
-  shared_preferences: ^2.5.5
-  mobile_scanner: ^7.4.0
+  shared_preferences: ^2.5.6
+  mobile_scanner: ^7.5.0
 
+  material_ui: any
 dev_dependencies:
-  intl_utils: ^2.8.12
+  intl_utils: ^2.8.17
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter

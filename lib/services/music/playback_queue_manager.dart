@@ -24,7 +24,7 @@ class PlaybackQueueManager {
 
   List<MediaItem> _items;
   int _currentIndex;
-  List<String> _shuffledQueue = [];
+  List<int> _shuffledQueue = [];
   int _currentShuffleIndex = 0;
   bool _shuffleModeEnabled;
   bool _loopModeEnabled;
@@ -35,7 +35,9 @@ class PlaybackQueueManager {
   // Getters
   List<MediaItem> get items => List.unmodifiable(_items);
   int get currentIndex => _currentIndex;
-  List<String> get shuffledQueue => List.unmodifiable(_shuffledQueue);
+  List<String> get shuffledQueue => List.unmodifiable(
+        _shuffledQueue.map((index) => _items[index].id),
+      );
   int get currentShuffleIndex => _currentShuffleIndex;
   bool get shuffleModeEnabled => _shuffleModeEnabled;
   bool get loopModeEnabled => _loopModeEnabled;
@@ -61,9 +63,8 @@ class PlaybackQueueManager {
     bool isRadio = false,
   }) {
     _items = List<MediaItem>.from(newItems);
-    _currentIndex = (_items.isNotEmpty)
-        ? startIndex.clamp(0, _items.length - 1)
-        : 0;
+    _currentIndex =
+        (_items.isNotEmpty) ? startIndex.clamp(0, _items.length - 1) : 0;
     _playingFrom = playFrom;
     _isRadioMode = isRadio;
 
@@ -78,11 +79,15 @@ class PlaybackQueueManager {
   /// Appends multiple items to the current queue.
   void addItems(List<MediaItem> additionalItems) {
     if (additionalItems.isEmpty) return;
+    final previousLength = _items.length;
     _items.addAll(additionalItems);
 
     if (_shuffleModeEnabled) {
-      final additionalIds = additionalItems.map((e) => e.id).toList()..shuffle();
-      _shuffledQueue.addAll(additionalIds);
+      final additionalIndices = List<int>.generate(
+        additionalItems.length,
+        (index) => previousLength + index,
+      )..shuffle();
+      _shuffledQueue.addAll(additionalIndices);
     }
   }
 
@@ -90,7 +95,7 @@ class PlaybackQueueManager {
   void addItem(MediaItem item) {
     _items.add(item);
     if (_shuffleModeEnabled) {
-      _shuffledQueue.add(item.id);
+      _shuffledQueue.add(_items.length - 1);
     }
   }
 
@@ -105,8 +110,12 @@ class PlaybackQueueManager {
     _items.insert(insertIndex, item);
 
     if (_shuffleModeEnabled) {
-      final shuffleInsertIndex = (_currentShuffleIndex + 1).clamp(0, _shuffledQueue.length);
-      _shuffledQueue.insert(shuffleInsertIndex, item.id);
+      _shuffledQueue = _shuffledQueue
+          .map((index) => index >= insertIndex ? index + 1 : index)
+          .toList();
+      final shuffleInsertIndex =
+          (_currentShuffleIndex + 1).clamp(0, _shuffledQueue.length);
+      _shuffledQueue.insert(shuffleInsertIndex, insertIndex);
     }
   }
 
@@ -116,13 +125,16 @@ class PlaybackQueueManager {
     final removed = _items.removeAt(index);
 
     if (_shuffleModeEnabled) {
-      final shuffleIndex = _shuffledQueue.indexOf(removed.id);
+      final shuffleIndex = _shuffledQueue.indexOf(index);
       if (shuffleIndex != -1) {
         if (_currentShuffleIndex > shuffleIndex) {
           _currentShuffleIndex--;
         }
         _shuffledQueue.removeAt(shuffleIndex);
       }
+      _shuffledQueue = _shuffledQueue
+          .map((itemIndex) => itemIndex > index ? itemIndex - 1 : itemIndex)
+          .toList();
     }
 
     if (_currentIndex > index) {
@@ -144,6 +156,7 @@ class PlaybackQueueManager {
     );
     _items = result.items;
     _currentIndex = result.currentIndex;
+    if (_shuffleModeEnabled) _initShuffle(_currentIndex);
   }
 
   /// Toggles or updates shuffle mode.
@@ -171,8 +184,7 @@ class PlaybackQueueManager {
     _currentIndex = index;
 
     if (_shuffleModeEnabled && _shuffledQueue.isNotEmpty) {
-      final currentId = _items[_currentIndex].id;
-      final foundShuffleIdx = _shuffledQueue.indexOf(currentId);
+      final foundShuffleIdx = _shuffledQueue.indexOf(_currentIndex);
       if (foundShuffleIdx != -1) {
         _currentShuffleIndex = foundShuffleIdx;
       }
@@ -194,9 +206,7 @@ class PlaybackQueueManager {
       } else {
         _currentShuffleIndex++;
       }
-      final targetId = _shuffledQueue[_currentShuffleIndex];
-      final targetIndex = _items.indexWhere((item) => item.id == targetId);
-      return targetIndex != -1 ? targetIndex : _currentIndex;
+      return _shuffledQueue[_currentShuffleIndex];
     }
 
     if (_currentIndex + 1 < _items.length) {
@@ -221,9 +231,7 @@ class PlaybackQueueManager {
       } else {
         _currentShuffleIndex--;
       }
-      final targetId = _shuffledQueue[_currentShuffleIndex];
-      final targetIndex = _items.indexWhere((item) => item.id == targetId);
-      return targetIndex != -1 ? targetIndex : _currentIndex;
+      return _shuffledQueue[_currentShuffleIndex];
     }
 
     if (_currentIndex - 1 >= 0) {
@@ -233,15 +241,15 @@ class PlaybackQueueManager {
   }
 
   void _initShuffle(int selectedIndex) {
-    final ids = _items.map((e) => e.id).toList();
-    if (selectedIndex >= 0 && selectedIndex < ids.length) {
-      final selectedId = ids.removeAt(selectedIndex);
-      ids.shuffle();
-      ids.insert(0, selectedId);
+    final indices = List<int>.generate(_items.length, (index) => index);
+    if (selectedIndex >= 0 && selectedIndex < indices.length) {
+      final selected = indices.removeAt(selectedIndex);
+      indices.shuffle();
+      indices.insert(0, selected);
     } else {
-      ids.shuffle();
+      indices.shuffle();
     }
-    _shuffledQueue = ids;
+    _shuffledQueue = indices;
     _currentShuffleIndex = 0;
   }
 }

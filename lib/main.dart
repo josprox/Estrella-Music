@@ -1,17 +1,20 @@
 import 'package:audio_service/audio_service.dart';
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/services/storage/sqlite_store.dart';
+import 'package:estrella_music/services/config/runtime_environment.dart';
 import 'package:estrella_music/ui/widgets/liquid_bottom_navigation_bar.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    hide GlobalCupertinoLocalizations, GlobalMaterialLocalizations;
 import 'generated/l10n.dart';
 import 'package:estrella_music/services/backup/app_backup_service.dart';
 import 'package:estrella_music/services/auth/auth_service.dart';
@@ -54,9 +57,9 @@ import 'package:estrella_music/services/backup/background_backup_handler.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (_) {}
+  // `./.env` is the only runtime configuration source on every platform.
+  // It remains optional so a missing asset cannot prevent the first frame.
+  await RuntimeEnvironment.load();
   await initLocalStorage();
   final authService = Get.put(AuthService(), permanent: true);
   // Provider restoration happens only after the global Joss Red session has
@@ -75,9 +78,9 @@ Future<void> main() async {
     id: StreamingProvider.providerId,
     displayName: 'Streaming Externo',
     factory: () => StreamingProvider(
-      baseUrl: () => (dotenv.env['EMUSICWEB']?.trim().isNotEmpty ?? false)
-          ? dotenv.env['EMUSICWEB']!.trim()
-          : '',
+      // The server belongs to the music profile and is supplied through its
+      // `serverUrl` setting. There is intentionally no global eMusic endpoint.
+      baseUrl: () => '',
       tokenLoader: authService.getAccessToken,
       playbackContextLoader: _loadStreamingPlaybackContext,
     ),
@@ -231,7 +234,8 @@ class MyApp extends StatelessWidget {
                         secondary: dynamicScheme.secondary,
                         onSecondary: dynamicScheme.onSecondary,
                         secondaryContainer: dynamicScheme.secondaryContainer,
-                        onSecondaryContainer: dynamicScheme.onSecondaryContainer,
+                        onSecondaryContainer:
+                            dynamicScheme.onSecondaryContainer,
                         tertiary: dynamicScheme.tertiary,
                         onTertiary: dynamicScheme.onTertiary,
                         tertiaryContainer: dynamicScheme.tertiaryContainer,
@@ -242,7 +246,8 @@ class MyApp extends StatelessWidget {
                         onErrorContainer: dynamicScheme.onErrorContainer,
                         surface: dynamicScheme.surface,
                         onSurface: dynamicScheme.onSurface,
-                        surfaceContainerHighest: dynamicScheme.surfaceContainerHighest,
+                        surfaceContainerHighest:
+                            dynamicScheme.surfaceContainerHighest,
                         onSurfaceVariant: dynamicScheme.onSurfaceVariant,
                         outline: dynamicScheme.outline,
                         outlineVariant: dynamicScheme.outlineVariant,

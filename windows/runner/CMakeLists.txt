@@ -36,5 +36,21 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
+# sqlite3 3.x builds its Windows binary as a Dart native asset. Flutter
+# generates it in build/native_assets but does not copy it beside the runner,
+# so SqliteStore would fail during startup before Flutter can render a screen.
+set(NATIVE_ASSETS_WINDOWS_DIR "${PROJECT_BUILD_DIR}/native_assets/windows")
+foreach(NATIVE_ASSET_NAME IN ITEMS sqlite3.dll cnativeapi.dll)
+  set(NATIVE_ASSET_PATH "${NATIVE_ASSETS_WINDOWS_DIR}/${NATIVE_ASSET_NAME}")
+  if(EXISTS "${NATIVE_ASSET_PATH}")
+    add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${NATIVE_ASSET_PATH}" "$<TARGET_FILE_DIR:${BINARY_NAME}>"
+      VERBATIM)
+    install(FILES "${NATIVE_ASSET_PATH}"
+      DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
+  endif()
+endforeach()
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

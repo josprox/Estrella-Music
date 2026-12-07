@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/services/backup/app_backup_service.dart';
 import 'package:restart_app/restart_app.dart';
@@ -138,14 +138,13 @@ class RestoreDialogController extends GetxController {
       return;
     }
 
-    final FilePickerResult? pickedFileResult = await FilePicker
-        .pickFiles(
-            dialogTitle: S.current.restore_select_file_dialog,
-            type: GetPlatform.isWindows ? FileType.custom : FileType.any,
-            allowedExtensions: GetPlatform.isWindows ? ['hmb'] : null,
-            allowMultiple: false);
+    final List<PlatformFile> pickedFileResult = await FilePicker.pickFiles(
+        dialogTitle: S.current.restore_select_file_dialog,
+        type: GetPlatform.isWindows ? FileType.custom : FileType.any,
+        allowedExtensions: GetPlatform.isWindows ? ['hmb'] : null);
 
-    final String? pickedFile = pickedFileResult?.files.first.path;
+    final String? pickedFile =
+        pickedFileResult.isEmpty ? null : pickedFileResult.first.path;
 
     // is this check necessary?
     if (pickedFile == '/' || pickedFile == null) {

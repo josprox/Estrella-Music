@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/services/system/translation_service.dart';
 import 'package:estrella_music/ui/player/player_controller.dart';

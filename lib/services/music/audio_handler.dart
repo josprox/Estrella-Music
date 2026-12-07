@@ -14,16 +14,22 @@ import 'package:audio_service/audio_service.dart';
 import 'package:rxdart/rxdart.dart';
 
 import '/models/album.dart';
+
 import 'package:estrella_music/services/auth/catalog_recovery_service.dart';
 import 'package:estrella_music/models/playlist.dart';
 import 'package:estrella_music/services/music/equalizer.dart';
+import 'package:estrella_music/services/music/playback_completion_policy.dart';
 import 'package:estrella_music/services/music/playback_source_resolver.dart';
+
 import '/models/hm_streaming_data.dart';
+
 import 'package:estrella_music/ui/player/player_controller.dart';
 import 'package:estrella_music/ui/screens/Home/home_screen_controller.dart';
 import 'package:estrella_music/utils/helpers/queue_reorder.dart';
 import 'package:estrella_music/utils/helpers/helper.dart';
+
 import '/models/media_item_builder.dart';
+
 import 'package:estrella_music/ui/screens/Settings/settings_screen_controller.dart';
 import 'package:estrella_music/ui/screens/Library/library_controller.dart';
 // ignore: unused_import, implementation_imports, depend_on_referenced_packages
@@ -50,6 +56,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   late final String _cacheDir;
   late AudioPlayer _player;
   late MediaLibrary _mediaLibrary;
+  late final Future<void> _initialization;
   // ignore: prefer_typing_uninitialized_variables
   dynamic currentIndex;
   int currentShuffleIndex = 0;
@@ -62,19 +69,25 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   // var networkErrorPause = false;
   bool isSongLoading = true;
   int _playbackRequestId = 0;
+  Future<void> _sourceTransition = Future.value();
   bool _isTriggeringNext = false;
   final Map<String, int> _playbackRecoveryAttempts = {};
+  final Set<int> _unplayableQueueIndices = {};
+  final List<StreamSubscription<dynamic>> _playerSubscriptions = [];
   int? _lastCompletedSongIndex;
   DateTime? _lastTrackCompletionTime;
   bool _userInitiatedPause = false;
 
   bool get _supportsPitchControl => GetPlatform.isAndroid;
 
-  // list of shuffled queue songs ids
-  List<String> shuffledQueue = [];
+  // Queue positions are used instead of song IDs so duplicate tracks remain
+  // independently addressable while shuffle is enabled.
+  List<int> shuffledQueue = [];
 
-  final _playList =
-      ConcatenatingAudioSource(children: [], useLazyPreparation: false);
+  final _playList = ConcatenatingAudioSource(
+    children: [],
+    useLazyPreparation: false,
+  );
 
   MyAudioHandler() {
     if (GetPlatform.isWindows || GetPlatform.isLinux) {
@@ -83,39 +96,48 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     }
     _mediaLibrary = MediaLibrary();
     _player = AudioPlayer(
-        audioLoadConfiguration: const AudioLoadConfiguration(
-      androidLoadControl: AndroidLoadControl(
-        minBufferDuration: Duration(seconds: 60),
-        maxBufferDuration: Duration(seconds: 180),
-        bufferForPlaybackDuration: Duration(milliseconds: 100),
-        bufferForPlaybackAfterRebufferDuration: Duration(seconds: 3),
+      audioLoadConfiguration: const AudioLoadConfiguration(
+        androidLoadControl: AndroidLoadControl(
+          minBufferDuration: Duration(seconds: 60),
+          maxBufferDuration: Duration(seconds: 180),
+          bufferForPlaybackDuration: Duration(milliseconds: 100),
+          bufferForPlaybackAfterRebufferDuration: Duration(seconds: 3),
+        ),
+        darwinLoadControl: DarwinLoadControl(
+          preferredForwardBufferDuration: Duration(seconds: 60),
+        ),
       ),
-      darwinLoadControl: DarwinLoadControl(
-        preferredForwardBufferDuration: Duration(seconds: 60),
-      ),
-    ));
-    _createCacheDir();
-    _addEmptyList();
+    );
+    _initialization = _initializePlayer();
     _notifyAudioHandlerAboutPlaybackEvents();
-    _player.playerStateStream.listen((playerState) async {
+    _playerSubscriptions
+        .add(_player.playerStateStream.listen((playerState) async {
       _broadcastPlaybackState();
-      if (!_userInitiatedPause && !playerState.playing && !isSongLoading && !_isTriggeringNext) {
+      if (!_userInitiatedPause &&
+          !playerState.playing &&
+          !isSongLoading &&
+          !_isTriggeringNext) {
         final duration = _resolveEffectiveDuration();
         if (duration != null && duration.inMilliseconds > 1500) {
           final pos = _player.position;
-          final remainingMs = duration.inMilliseconds - pos.inMilliseconds;
-          if (remainingMs <= 4000) {
-            printINFO("Playback halted at end of track ($pos of $duration) without user pause; auto-advancing");
+          if (PlaybackCompletionPolicy.isAtActualEnd(
+            position: pos,
+            duration: duration,
+          )) {
+            printINFO(
+              "Playback halted at end of track ($pos of $duration) without user pause; auto-advancing",
+            );
             await _handleTrackCompletion();
           }
         }
       }
-    });
+    }));
     _listenToPlaybackForNextSong();
     _listenForSequenceStateChanges();
     final appPrefsBox = SqliteStore.box("AppPrefs");
-    _player
-        .setSkipSilenceEnabled(appPrefsBox.get("skipSilenceEnabled") ?? false);
+    _player.setSkipSilenceEnabled(
+      appPrefsBox.get("skipSilenceEnabled") ?? false,
+    );
     loopModeEnabled = appPrefsBox.get("isLoopModeEnabled") ?? false;
     shuffleModeEnabled = appPrefsBox.get("isShuffleModeEnabled") ?? false;
     queueLoopModeEnabled =
@@ -130,7 +152,6 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     _setPitchIfSupported(initialPitch, isInitialValue: true);
     _listenForDurationChanges();
 
-
     try {
       SqliteStore.box("SongsUrlCache").clear();
     } catch (_) {}
@@ -143,15 +164,19 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     }
   }
 
-  void _addEmptyList() {
-    try {
-      _player.setAudioSource(_playList);
-    } catch (r) {
-      printERROR(r.toString());
-    }
+  Future<void> _initializePlayer() async {
+    await _createCacheDir();
+    await _addEmptyList();
   }
 
-
+  Future<void> _addEmptyList() async {
+    try {
+      await _player.setAudioSource(_playList);
+    } catch (r) {
+      printERROR(r.toString());
+      rethrow;
+    }
+  }
 
   void _broadcastPlaybackState([dynamic _]) {
     final playing = _player.playing;
@@ -181,93 +206,98 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       }
     }
 
-    playbackState.add(playbackState.value.copyWith(
-      controls: [
-        MediaControl.skipToPrevious,
-        if (playing) MediaControl.pause else MediaControl.play,
-        MediaControl.skipToNext,
-      ],
-      systemActions: const {
-        MediaAction.seek,
-      },
-      androidCompactActionIndices: const [0, 1, 2],
-      processingState: calculatedProcessingState,
-      repeatMode: loopModeEnabled
-          ? AudioServiceRepeatMode.one
-          : AudioServiceRepeatMode.none,
-      shuffleMode: (shuffleModeEnabled)
-          ? AudioServiceShuffleMode.all
-          : AudioServiceShuffleMode.none,
-      playing: playing,
-      updatePosition: _player.position,
-      bufferedPosition: _player.bufferedPosition,
-      speed: _player.speed,
-      queueIndex: currentIndex,
-    ));
+    playbackState.add(
+      playbackState.value.copyWith(
+        controls: [
+          MediaControl.skipToPrevious,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+        ],
+        systemActions: const {MediaAction.seek},
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: calculatedProcessingState,
+        repeatMode: loopModeEnabled
+            ? AudioServiceRepeatMode.one
+            : AudioServiceRepeatMode.none,
+        shuffleMode: (shuffleModeEnabled)
+            ? AudioServiceShuffleMode.all
+            : AudioServiceShuffleMode.none,
+        playing: playing,
+        updatePosition: _player.position,
+        bufferedPosition: _player.bufferedPosition,
+        speed: _player.speed,
+        queueIndex: currentIndex,
+      ),
+    );
   }
 
   void _notifyAudioHandlerAboutPlaybackEvents() {
-    _player.playbackEventStream.listen((PlaybackEvent event) {
-      _broadcastPlaybackState(event);
-    }, onError: (Object e, StackTrace st) async {
-      printERROR('Audio player playback stream error: $e');
-      if (isSongLoading) {
-        return;
-      }
-      final requestId = _playbackRequestId;
-      Duration curPos = _player.position;
-      final savedIndex = currentIndex;
-      await _player.stop();
-
-      if (requestId != _playbackRequestId || isSongLoading) {
-        return;
-      }
-
-      // Check if we are still on the same song and attempt to recover
-      if (savedIndex == currentIndex &&
-          savedIndex is int &&
-          savedIndex >= 0 &&
-          savedIndex < queue.value.length) {
-        final failedSong = queue.value[savedIndex];
-        try {
-          final cacheBox = SqliteStore.box("SongsUrlCache");
-          if (cacheBox.containsKey(failedSong.id)) {
-            await cacheBox.delete(failedSong.id);
-          }
-        } catch (_) {}
-        final attempts = _playbackRecoveryAttempts[failedSong.id] ?? 0;
-        if (attempts >= 2) {
-          isSongLoading = false;
-          Get.find<PlayerController>()
-              .notifyPlayError(S.current.operationFailed);
-          playbackState.add(playbackState.value.copyWith(
-            processingState: AudioProcessingState.error,
-            errorMessage: e.toString(),
-          ));
+    _playerSubscriptions.add(_player.playbackEventStream.listen(
+      (PlaybackEvent event) {
+        _broadcastPlaybackState(event);
+      },
+      onError: (Object e, StackTrace st) async {
+        printERROR('Audio player playback stream error: $e');
+        if (isSongLoading) {
           return;
         }
-        _playbackRecoveryAttempts[failedSong.id] = attempts + 1;
-        printINFO(
-            "Attempting to recover playback for song index $currentIndex at position $curPos");
-        try {
-          await customAction("playByIndex", {
-            'index': currentIndex,
-            'newUrl': true,
-            'forceCatalogRecovery': attempts > 0,
-          });
-          if (_playbackRequestId != requestId + 1) {
+        final requestId = _playbackRequestId;
+        Duration curPos = _player.position;
+        final savedIndex = currentIndex;
+        await _player.stop();
+
+        if (requestId != _playbackRequestId || isSongLoading) {
+          return;
+        }
+
+        // Check if we are still on the same song and attempt to recover
+        if (savedIndex == currentIndex &&
+            savedIndex is int &&
+            savedIndex >= 0 &&
+            savedIndex < queue.value.length) {
+          final failedSong = queue.value[savedIndex];
+          try {
+            final cacheBox = SqliteStore.box("SongsUrlCache");
+            if (cacheBox.containsKey(failedSong.id)) {
+              await cacheBox.delete(failedSong.id);
+            }
+          } catch (_) {}
+          final attempts = _playbackRecoveryAttempts[failedSong.id] ?? 0;
+          if (attempts >= 2) {
+            isSongLoading = false;
+            _notifyPlayError(S.current.operationFailed);
+            playbackState.add(
+              playbackState.value.copyWith(
+                processingState: AudioProcessingState.error,
+                errorMessage: e.toString(),
+              ),
+            );
             return;
           }
-          await _player.seek(curPos);
-          playbackState.add(playbackState.value.copyWith(
-            updatePosition: curPos,
-          ));
-          unawaited(_startPlayback());
-        } catch (recoveryErr) {
-          printERROR("Auto recovery failed: $recoveryErr");
+          _playbackRecoveryAttempts[failedSong.id] = attempts + 1;
+          printINFO(
+            "Attempting to recover playback for song index $currentIndex at position $curPos",
+          );
+          try {
+            await customAction("playByIndex", {
+              'index': currentIndex,
+              'newUrl': true,
+              'forceCatalogRecovery': attempts > 0,
+            });
+            if (_playbackRequestId != requestId + 1) {
+              return;
+            }
+            await _player.seek(curPos);
+            playbackState.add(
+              playbackState.value.copyWith(updatePosition: curPos),
+            );
+            unawaited(_startPlayback());
+          } catch (recoveryErr) {
+            printERROR("Auto recovery failed: $recoveryErr");
+          }
         }
-      }
-    });
+      },
+    ));
   }
 
   Timer? _nearEndWatchdogTimer;
@@ -280,15 +310,10 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   }
 
   Duration? _resolveEffectiveDuration() {
-    final playerDur = _player.duration;
-    final mediaDur = mediaItem.value?.duration;
-    if (playerDur != null && playerDur.inMilliseconds > 1500) {
-      if (mediaDur != null && mediaDur.inMilliseconds > 1500) {
-        return playerDur < mediaDur ? playerDur : mediaDur;
-      }
-      return playerDur;
-    }
-    return mediaDur;
+    return PlaybackCompletionPolicy.effectiveDuration(
+      playerDuration: _player.duration,
+      metadataDuration: mediaItem.value?.duration,
+    );
   }
 
   void _startNearEndWatchdog(Duration currentPos) {
@@ -306,12 +331,16 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       if (duration == null || duration.inMilliseconds <= 1500) return;
 
       final currentPosition = _player.position;
-      final remainingMs = duration.inMilliseconds - currentPosition.inMilliseconds;
-
-      if (remainingMs <= 4000) {
-        final advanced = currentPosition - (_lastNearEndPosition ?? Duration.zero);
+      if (PlaybackCompletionPolicy.isAtActualEnd(
+        position: currentPosition,
+        duration: duration,
+      )) {
+        final advanced =
+            currentPosition - (_lastNearEndPosition ?? Duration.zero);
         if (advanced.inMilliseconds.abs() < 100) {
-          printINFO("Near-end stall detected at $currentPosition of $duration; triggering completion");
+          printINFO(
+            "Near-end stall detected at $currentPosition of $duration; triggering completion",
+          );
           await _handleTrackCompletion();
         }
       }
@@ -324,7 +353,8 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     }
     final now = DateTime.now();
     if (_lastTrackCompletionTime != null &&
-        now.difference(_lastTrackCompletionTime!) < const Duration(milliseconds: 1200) &&
+        now.difference(_lastTrackCompletionTime!) <
+            const Duration(milliseconds: 1200) &&
         _lastCompletedSongIndex == currentIndex) {
       return;
     }
@@ -344,19 +374,8 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     }
   }
 
-  /// Universal cross-platform lead time for track transition (Android, Windows, Linux, macOS, iOS, Web).
-  /// Absorbs remote container padding, sample rate metadata rounding and audio sink latency uniformly.
-  static const int universalTrackTransitionOffsetMs = 1500;
-
-  int _calculateUniversalOffsetMs(Duration duration) {
-    if (duration.inMilliseconds < 4000) {
-      return (duration.inMilliseconds * 0.2).round();
-    }
-    return universalTrackTransitionOffsetMs;
-  }
-
   void _listenToPlaybackForNextSong() {
-    _player.positionStream.listen((value) async {
+    _playerSubscriptions.add(_player.positionStream.listen((value) async {
       if (isSongLoading || _isTriggeringNext) {
         _cancelNearEndTimer();
         return;
@@ -369,30 +388,33 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       }
       final duration = _resolveEffectiveDuration();
       if (duration != null && duration.inMilliseconds > 1500) {
-        final effectiveOffset = _calculateUniversalOffsetMs(duration);
         final remainingMs = duration.inMilliseconds - value.inMilliseconds;
-        if (remainingMs <= effectiveOffset) {
+        if (PlaybackCompletionPolicy.isAtActualEnd(
+          position: value,
+          duration: duration,
+        )) {
           _cancelNearEndTimer();
           await _handleTrackCompletion();
           return;
         }
 
         // Arm universal watchdog if within 4 seconds of end to catch premature EOF stalls on any platform
-        if (remainingMs <= 4000) {
+        if (remainingMs <= 1000) {
           _startNearEndWatchdog(value);
         } else {
           _cancelNearEndTimer();
         }
       }
-    });
-    _player.processingStateStream.listen((state) async {
+    }));
+    _playerSubscriptions
+        .add(_player.processingStateStream.listen((state) async {
       if (state == ProcessingState.completed &&
           !isSongLoading &&
           !_isTriggeringNext) {
         _cancelNearEndTimer();
         await _handleTrackCompletion();
       }
-    });
+    }));
   }
 
   /// just_audio's play() only completes when playback pauses or ends, so it
@@ -401,7 +423,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     try {
       await _player.play();
     } catch (e) {
-      printERROR('Player play() failed: ');
+      printERROR('Player play() failed: $e');
     }
   }
 
@@ -417,14 +439,15 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   }
 
   void _listenForSequenceStateChanges() {
-    _player.sequenceStateStream.listen((SequenceState? sequenceState) {
+    _playerSubscriptions
+        .add(_player.sequenceStateStream.listen((SequenceState? sequenceState) {
       final sequence = sequenceState?.effectiveSequence;
       if (sequence == null || sequence.isEmpty) return;
-    });
+    }));
   }
 
   void _listenForDurationChanges() {
-    _player.durationStream.listen((duration) async {
+    _playerSubscriptions.add(_player.durationStream.listen((duration) async {
       if (isSongLoading) return;
       final currQueue = queue.value;
       if (currentIndex == null ||
@@ -435,28 +458,41 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
         return;
       }
       final currentSong = currQueue[currentIndex];
-      if (currentSong.duration == null || currentIndex == 0) {
+      if (currentSong.duration != duration) {
         final newMediaItem = currentSong.copyWith(duration: duration);
+        final updatedQueue = List<MediaItem>.from(currQueue);
+        updatedQueue[currentIndex] = newMediaItem;
+        queue.add(updatedQueue);
         mediaItem.add(newMediaItem);
       }
-    });
+    }));
   }
 
   @override
   Future<void> addQueueItems(List<MediaItem> mediaItems) async {
+    _unplayableQueueIndices.clear();
     // notify system
+    final previousLength = queue.value.length;
     final newQueue = List<MediaItem>.from(queue.value)..addAll(mediaItems);
     queue.add(newQueue);
 
     if (shuffleModeEnabled) {
-      final mediaItemsIds = mediaItems.toList().map((item) => item.id).toList();
+      final replaceStart = shuffledQueue.isEmpty
+          ? 0
+          : (currentShuffleIndex + 1).clamp(0, shuffledQueue.length);
       final notPlayedshuffledQueue = shuffledQueue.isNotEmpty
-          ? shuffledQueue.toList().sublist(currentShuffleIndex + 1)
-          : shuffledQueue;
-      notPlayedshuffledQueue.addAll(mediaItemsIds);
+          ? shuffledQueue.sublist(replaceStart)
+          : <int>[];
+      notPlayedshuffledQueue.addAll(
+        List<int>.generate(
+            mediaItems.length, (index) => previousLength + index),
+      );
       notPlayedshuffledQueue.shuffle();
       shuffledQueue.replaceRange(
-          currentShuffleIndex, shuffledQueue.length, notPlayedshuffledQueue);
+        replaceStart,
+        shuffledQueue.length,
+        notPlayedshuffledQueue,
+      );
     }
   }
 
@@ -464,10 +500,9 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   Future<void> updateQueue(List<MediaItem> queue) async {
     final newQueue = List<MediaItem>.from(queue);
     this.queue.add(newQueue);
+    _unplayableQueueIndices.clear();
     if (shuffleModeEnabled) {
-      final newIds = newQueue.map((item) => item.id).toList()..shuffle();
-      shuffledQueue = newIds;
-      currentShuffleIndex = 0;
+      _shuffleCmd(currentIndex is int ? currentIndex as int : 0);
     } else {
       shuffledQueue = [];
       currentShuffleIndex = 0;
@@ -476,13 +511,13 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
 
   @override
   Future<void> addQueueItem(MediaItem mediaItem) async {
-    if (shuffleModeEnabled) {
-      shuffledQueue.add(mediaItem.id);
-    }
-
+    _unplayableQueueIndices.clear();
     // notify system
     final newQueue = List<MediaItem>.from(queue.value)..add(mediaItem);
     queue.add(newQueue);
+    if (shuffleModeEnabled) {
+      shuffledQueue.add(newQueue.length - 1);
+    }
   }
 
   AudioSource _createAudioSource(MediaItem mediaItem) {
@@ -503,7 +538,9 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       return LockCachingAudioSource(
         Uri.parse(url),
         headers: headers,
-        cacheFile: File("$_cacheDir/cachedSongs/${mediaItem.id}.mp3"),
+        cacheFile: File(
+          "$_cacheDir/cachedSongs/${PlaybackSourceResolver.cacheFileName(mediaItem.id, mediaItem)}",
+        ),
         tag: mediaItem,
       );
     }
@@ -515,28 +552,27 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
             url.startsWith('file:')
         ? Uri.parse(url)
         : Uri.file(url);
-    return AudioSource.uri(
-      uri,
-      headers: headers,
-      tag: mediaItem,
-    );
+    return AudioSource.uri(uri, headers: headers, tag: mediaItem);
   }
 
   @override
   // ignore: avoid_renaming_method_parameters
   Future<void> removeQueueItem(MediaItem mediaItem_) async {
-    if (shuffleModeEnabled) {
-      final id = mediaItem_.id;
-      final itemIndex = shuffledQueue.indexOf(id);
-      if (currentShuffleIndex > itemIndex) {
-        currentShuffleIndex -= 1;
-      }
-      shuffledQueue.remove(id);
-    }
-
-    final currentQueue = queue.value;
+    _unplayableQueueIndices.clear();
+    final currentQueue = List<MediaItem>.from(queue.value);
     final currentSong = mediaItem.value;
     final itemIndex = currentQueue.indexOf(mediaItem_);
+    if (itemIndex < 0 || itemIndex == currentIndex) return;
+    if (shuffleModeEnabled) {
+      final shuffleIndex = shuffledQueue.indexOf(itemIndex);
+      if (shuffleIndex >= 0) {
+        if (currentShuffleIndex > shuffleIndex) currentShuffleIndex--;
+        shuffledQueue.removeAt(shuffleIndex);
+      }
+      shuffledQueue = shuffledQueue
+          .map((index) => index > itemIndex ? index - 1 : index)
+          .toList();
+    }
     if (currentIndex > itemIndex) {
       currentIndex -= 1;
     }
@@ -547,6 +583,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
 
   @override
   Future<void> play() async {
+    await _initialization;
     _userInitiatedPause = false;
     if (currentSongUrl == null ||
         (GetPlatform.isDesktop &&
@@ -560,9 +597,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       await customAction("playByIndex", {'index': currentIndex});
       if (curPos > Duration.zero) {
         await _player.seek(curPos);
-        playbackState.add(playbackState.value.copyWith(
-          updatePosition: curPos,
-        ));
+        playbackState.add(playbackState.value.copyWith(updatePosition: curPos));
       }
       return;
     }
@@ -580,9 +615,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   Future<void> seek(Duration position) async {
     _cancelNearEndTimer();
     await _player.seek(position);
-    playbackState.add(playbackState.value.copyWith(
-      updatePosition: position,
-    ));
+    playbackState.add(playbackState.value.copyWith(updatePosition: position));
   }
 
   @override
@@ -592,15 +625,20 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   }
 
   int _getNextSongIndex() {
-    if (shuffleModeEnabled) {
+    if (queue.value.isEmpty) return -1;
+    if (shuffleModeEnabled && shuffledQueue.isNotEmpty) {
       if (currentShuffleIndex + 1 >= shuffledQueue.length) {
+        if (!queueLoopModeEnabled) return currentIndex;
         shuffledQueue.shuffle();
+        if (shuffledQueue.length > 1 && shuffledQueue.first == currentIndex) {
+          final replacement = shuffledQueue.removeAt(1);
+          shuffledQueue.insert(0, replacement);
+        }
         currentShuffleIndex = 0;
       } else {
         currentShuffleIndex += 1;
       }
-      return queue.value
-          .indexWhere((item) => item.id == shuffledQueue[currentShuffleIndex]);
+      return shuffledQueue[currentShuffleIndex];
     }
 
     if (queue.value.length > currentIndex + 1) {
@@ -613,15 +651,19 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   }
 
   int _getPrevSongIndex() {
-    if (shuffleModeEnabled) {
+    if (queue.value.isEmpty) return -1;
+    if (shuffleModeEnabled && shuffledQueue.isNotEmpty) {
       if (currentShuffleIndex - 1 < 0) {
-        shuffledQueue.shuffle();
+        if (!queueLoopModeEnabled) return currentIndex;
+        if (shuffledQueue.length > 1 && shuffledQueue.last == currentIndex) {
+          final replacement = shuffledQueue.removeAt(0);
+          shuffledQueue.add(replacement);
+        }
         currentShuffleIndex = shuffledQueue.length - 1;
       } else {
         currentShuffleIndex -= 1;
       }
-      return queue.value
-          .indexWhere((item) => item.id == shuffledQueue[currentShuffleIndex]);
+      return shuffledQueue[currentShuffleIndex];
     }
 
     if (currentIndex - 1 >= 0) {
@@ -634,6 +676,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   @override
   Future<void> skipToNext() async {
     final index = _getNextSongIndex();
+    if (index < 0) return;
     if (index != currentIndex) {
       await customAction("playByIndex", {'index': index});
     } else {
@@ -649,6 +692,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       return;
     }
     final index = _getPrevSongIndex();
+    if (index < 0) return;
     if (index != currentIndex) {
       await customAction("playByIndex", {'index': index});
     } else {
@@ -659,14 +703,17 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
     loopModeEnabled = repeatMode != AudioServiceRepeatMode.none;
-    try {
-      await _player.setLoopMode(LoopMode.off);
-    } catch (_) {}
-    playbackState.add(playbackState.value.copyWith(
-      repeatMode: loopModeEnabled
-          ? AudioServiceRepeatMode.one
-          : AudioServiceRepeatMode.none,
-    ));
+    _cancelNearEndTimer();
+    // Do not forward this toggle to the native player. In particular, the
+    // media_kit backend used on Windows may rebuild or seek the active source
+    // when its LoopMode changes, which makes a mid-song toggle jump backwards
+    // and also resets the synchronized lyric position. Track repetition is
+    // handled centrally by _triggerNext() when completion is detected.
+    // Publishing only repeatMode would preserve the previous updatePosition
+    // while resetting PlaybackState.updateTime to now. AudioService.position
+    // would then extrapolate from that stale position and the UI clock would
+    // appear to jump backwards until the next native playback event.
+    _broadcastPlaybackState();
   }
 
   @override
@@ -678,18 +725,21 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       _shuffleCmd(currentIndex);
       shuffleModeEnabled = true;
     }
+    _broadcastPlaybackState();
   }
 
   Future<void> _preparePlayerForNewTrack(int queueIndex) async {
     _cancelNearEndTimer();
     _userInitiatedPause = false;
-    playbackState.add(playbackState.value.copyWith(
-      processingState: AudioProcessingState.loading,
-      playing: false,
-      updatePosition: Duration.zero,
-      bufferedPosition: Duration.zero,
-      queueIndex: queueIndex,
-    ));
+    playbackState.add(
+      playbackState.value.copyWith(
+        processingState: AudioProcessingState.loading,
+        playing: false,
+        updatePosition: Duration.zero,
+        bufferedPosition: Duration.zero,
+        queueIndex: queueIndex,
+      ),
+    );
     try {
       if (_player.playing) {
         await _player.pause();
@@ -709,13 +759,22 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
 
   @override
   Future<void> customAction(String name, [Map<String, dynamic>? extras]) async {
+    if (name != 'dispose') {
+      await _initialization;
+    }
     switch (name) {
       case 'dispose':
+        for (final subscription in _playerSubscriptions) {
+          await subscription.cancel();
+        }
+        _playerSubscriptions.clear();
         await _player.dispose();
         super.stop();
         break;
 
       case 'setQueueAndPlay':
+        ++_playbackRequestId;
+        _unplayableQueueIndices.clear();
         final rawQueue = extras!['queue'];
         final List<MediaItem> newItems = rawQueue is List
             ? rawQueue.whereType<MediaItem>().toList()
@@ -737,113 +796,161 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
           return;
         }
         final requestId = ++_playbackRequestId;
+        if (extras['autoSkip'] != true) {
+          _unplayableQueueIndices.remove(songIndex);
+        }
         currentIndex = songIndex;
         currentSongUrl = null;
         isSongLoading = true;
+        try {
+          if (_player.playing) await _player.pause();
+        } catch (_) {}
         final isNewUrlReq = extras['newUrl'] ?? false;
         final forceCatalogRecovery = extras['forceCatalogRecovery'] ?? false;
         final bool restoreSession = extras['restoreSession'] ?? false;
         var currentSong = queue.value[currentIndex];
         final String originalSongId = currentSong.id;
         if (shuffleModeEnabled) {
-          final foundShuffleIdx = shuffledQueue.indexOf(currentSong.id);
+          final foundShuffleIdx = shuffledQueue.indexOf(songIndex);
           if (foundShuffleIdx != -1) {
             currentShuffleIndex = foundShuffleIdx;
           }
         }
         mediaItem.add(currentSong);
+        playbackState.add(
+          playbackState.value.copyWith(
+            processingState: AudioProcessingState.loading,
+            playing: false,
+            updatePosition: Duration.zero,
+            bufferedPosition: Duration.zero,
+            queueIndex: songIndex,
+          ),
+        );
         final futurePlayback = _resolveSongPlayback(
           currentSong,
           generateNewUrl: isNewUrlReq,
           forceCatalogRecovery: forceCatalogRecovery,
         );
-        await _preparePlayerForNewTrack(currentIndex);
-
         final resolvedPlayback = await futurePlayback;
         if (requestId != _playbackRequestId || songIndex != currentIndex) {
           return;
         }
-        currentSong = resolvedPlayback.song;
-        final streamInfo = resolvedPlayback.streamInfo;
-        if (!streamInfo.playable) {
-          currentSongUrl = null;
-          isSongLoading = false;
-          Get.find<PlayerController>().notifyPlayError(streamInfo.statusMSG);
-          playbackState.add(playbackState.value.copyWith(
-              processingState: AudioProcessingState.error,
-              errorCode: 404,
-              errorMessage: streamInfo.statusMSG));
-          // Auto-skip to the next song so the user isn't stuck on an
-          // unavailable track.
-          final nextIndex = _getNextSongIndex();
-          if (nextIndex != songIndex && queue.value.length > 1) {
-            printINFO(
-              'Auto-skipping unavailable song ${currentSong.id} to next',
-            );
-            await Future.delayed(const Duration(milliseconds: 500));
-            if (requestId != _playbackRequestId) {
-              return;
-            }
-            await customAction('playByIndex', {'index': nextIndex});
-          }
-          return;
-        }
-        currentSongUrl = currentSong.extras!['url'] = streamInfo.audio!.url;
-        currentSong.extras!['playbackHeaders'] = streamInfo.audio!.headers;
-        if (currentIndex >= 0 && currentIndex < queue.value.length) {
-          final updatedQueue = List<MediaItem>.from(queue.value);
-          if (updatedQueue[currentIndex].id == originalSongId ||
-              updatedQueue[currentIndex].id == currentSong.id) {
-            updatedQueue[currentIndex] = currentSong;
-            queue.add(updatedQueue);
-          }
-        }
-        mediaItem.add(currentSong);
-        playbackState
-            .add(playbackState.value.copyWith(queueIndex: currentIndex));
-        if (_playList.children.isNotEmpty) {
-          await _playList.clear();
-        }
+        final previousTransition = _sourceTransition;
+        final transitionDone = Completer<void>();
+        _sourceTransition = transitionDone.future;
         try {
-          await _playList.add(_createAudioSource(currentSong));
-        } catch (_) {
-          await _player.setAudioSource(_playList);
-          await _playList.add(_createAudioSource(currentSong));
-        }
-        if (requestId != _playbackRequestId) {
-          return;
-        }
+          try {
+            await previousTransition.timeout(const Duration(seconds: 10));
+          } on TimeoutException {
+            printERROR('Previous audio source transition timed out');
+          }
+          if (requestId != _playbackRequestId) return;
+          await _preparePlayerForNewTrack(currentIndex);
+          if (requestId != _playbackRequestId) return;
 
-        isSongLoading = false;
-        _broadcastPlaybackState();
-        if (loudnessNormalizationEnabled && GetPlatform.isAndroid) {
-          _normalizeVolume(streamInfo.audio!.loudnessDb);
-        }
-
-        if (restoreSession) {
-          final position = extras['position'];
-          await _player.load();
-          await _player.seek(
-            Duration(
-              milliseconds: position,
+          if (requestId != _playbackRequestId || songIndex != currentIndex) {
+            return;
+          }
+          currentSong = resolvedPlayback.song.copyWith(
+            extras: Map<String, dynamic>.from(
+              resolvedPlayback.song.extras ?? const {},
             ),
           );
-          if (GetPlatform.isDesktop) {
-            await _player.pause();
-          } else {
-            await _player.seek(
-              Duration(
-                milliseconds: position,
+          final streamInfo = resolvedPlayback.streamInfo;
+          if (!streamInfo.playable) {
+            _unplayableQueueIndices.add(songIndex);
+            currentSongUrl = null;
+            isSongLoading = false;
+            _notifyPlayError(streamInfo.statusMSG);
+            playbackState.add(
+              playbackState.value.copyWith(
+                processingState: AudioProcessingState.error,
+                errorCode: 404,
+                errorMessage: streamInfo.statusMSG,
               ),
             );
+            // Auto-skip to the next song so the user isn't stuck on an
+            // unavailable track.
+            var nextIndex = _getNextSongIndex();
+            var checked = 0;
+            while (nextIndex >= 0 &&
+                nextIndex != songIndex &&
+                _unplayableQueueIndices.contains(nextIndex) &&
+                checked < queue.value.length) {
+              nextIndex = _getNextSongIndex();
+              checked++;
+            }
+            if (nextIndex >= 0 &&
+                nextIndex != songIndex &&
+                !_unplayableQueueIndices.contains(nextIndex) &&
+                queue.value.length > 1) {
+              printINFO(
+                'Auto-skipping unavailable song ${currentSong.id} to next',
+              );
+              await Future.delayed(const Duration(milliseconds: 500));
+              if (requestId != _playbackRequestId) {
+                return;
+              }
+              unawaited(customAction('playByIndex', {
+                'index': nextIndex,
+                'autoSkip': true,
+              }));
+            }
+            return;
           }
-          _broadcastPlaybackState();
-        } else {
+          currentSongUrl = currentSong.extras!['url'] = streamInfo.audio!.url;
+          _unplayableQueueIndices.remove(songIndex);
+          currentSong.extras!['playbackHeaders'] = streamInfo.audio!.headers;
+          if (currentIndex >= 0 && currentIndex < queue.value.length) {
+            final updatedQueue = List<MediaItem>.from(queue.value);
+            if (updatedQueue[currentIndex].id == originalSongId ||
+                updatedQueue[currentIndex].id == currentSong.id) {
+              updatedQueue[currentIndex] = currentSong;
+              queue.add(updatedQueue);
+            }
+          }
+          mediaItem.add(currentSong);
+          playbackState.add(
+            playbackState.value.copyWith(queueIndex: currentIndex),
+          );
+          if (_playList.children.isNotEmpty) {
+            await _playList.clear();
+          }
           try {
-            await _player.seek(Duration.zero);
-          } catch (_) {}
-          unawaited(_startPlayback());
+            await _playList.add(_createAudioSource(currentSong));
+          } catch (_) {
+            await _player.setAudioSource(_playList);
+            await _playList.add(_createAudioSource(currentSong));
+          }
+          if (requestId != _playbackRequestId) {
+            return;
+          }
+
+          isSongLoading = false;
           _broadcastPlaybackState();
+          if (loudnessNormalizationEnabled && GetPlatform.isAndroid) {
+            _normalizeVolume(streamInfo.audio!.loudnessDb);
+          }
+
+          if (restoreSession) {
+            final position = extras['position'];
+            await _player.load();
+            await _player.seek(Duration(milliseconds: position));
+            if (GetPlatform.isDesktop) {
+              await _player.pause();
+            } else {
+              await _player.seek(Duration(milliseconds: position));
+            }
+            _broadcastPlaybackState();
+          } else {
+            try {
+              await _player.seek(Duration.zero);
+            } catch (_) {}
+            unawaited(_startPlayback());
+            _broadcastPlaybackState();
+          }
+        } finally {
+          transitionDone.complete();
         }
         break;
 
@@ -851,107 +958,46 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
         if (isPlayingUsingLockCachingSource) {
           final song = extras!['mediaItem'] as MediaItem;
           final songsCacheBox = SqliteStore.box("SongsCache");
-          if (!songsCacheBox.containsKey(song.id) &&
-              await File("$_cacheDir/cachedSongs/${song.id}.mp3").exists()) {
-            song.extras!['url'] = currentSongUrl;
-            song.extras!['date'] = DateTime.now().millisecondsSinceEpoch;
+          final cacheFile = File(
+            "$_cacheDir/cachedSongs/${PlaybackSourceResolver.cacheFileName(song.id, song)}",
+          );
+          if (!songsCacheBox.containsKey(song.id) && await cacheFile.exists()) {
+            final cachedSong = song.copyWith(
+              extras: Map<String, dynamic>.from(song.extras ?? const {}),
+            );
+            cachedSong.extras!['url'] = currentSongUrl;
+            cachedSong.extras!['date'] = DateTime.now().millisecondsSinceEpoch;
             final dbStreamData = SqliteStore.box("SongsUrlCache").get(song.id);
-            final jsonData = MediaItemBuilder.toJson(song);
-            jsonData['duration'] = _player.duration!.inSeconds;
+            final jsonData = MediaItemBuilder.toJson(cachedSong);
+            jsonData['duration'] =
+                (_player.duration ?? song.duration ?? Duration.zero).inSeconds;
+            final qualityKey =
+                SqliteStore.box('AppPrefs').get('streamingQuality') == 0
+                    ? 'lowQualityAudio'
+                    : 'highQualityAudio';
+            final selectedStream =
+                dbStreamData is Map ? dbStreamData[qualityKey] : null;
             // playbility status and info
-            jsonData['streamInfo'] = dbStreamData != null
-                ? [
-                    true,
-                    dbStreamData[
-                        SqliteStore.box('AppPrefs').get('streamingQuality') == 0
-                            ? 'lowQualityAudio'
-                            : "highQualityAudio"]
-                  ]
-                : null;
-            songsCacheBox.put(song.id, jsonData);
+            jsonData['streamInfo'] =
+                selectedStream is Map ? [true, selectedStream] : null;
+            await songsCacheBox.put(song.id, jsonData);
             LibrarySongsController librarySongsController =
                 Get.find<LibrarySongsController>();
             if (!librarySongsController.isClosed) {
               librarySongsController.librarySongsList.value =
-                  librarySongsController.librarySongsList.toList() + [song];
+                  librarySongsController.librarySongsList.toList() +
+                      [cachedSong];
             }
           }
         }
         break;
 
       case 'setSourceNPlay':
-        var currMed = (extras!['mediaItem'] as MediaItem);
-        final String originalSeedId = currMed.id;
-        final requestId = ++_playbackRequestId;
-        isSongLoading = true;
-        currentIndex = 0;
-        currentSongUrl = null;
-        mediaItem.add(currMed);
+        final currMed = extras!['mediaItem'] as MediaItem;
+        _unplayableQueueIndices.clear();
         queue.add(<MediaItem>[currMed]);
-        final futurePlayback = _resolveSongPlayback(currMed);
-        await _preparePlayerForNewTrack(0);
-        final resolvedPlayback = await futurePlayback;
-        if (requestId != _playbackRequestId) {
-          return;
-        }
-        currMed = resolvedPlayback.song;
-        final streamInfo = resolvedPlayback.streamInfo;
-        if (!streamInfo.playable) {
-          currentSongUrl = null;
-          isSongLoading = false;
-          Get.find<PlayerController>().notifyPlayError(streamInfo.statusMSG);
-          playbackState.add(playbackState.value
-              .copyWith(processingState: AudioProcessingState.error));
-          return;
-        }
-        currentSongUrl = currMed.extras!['url'] = streamInfo.audio!.url;
-        currMed.extras!['playbackHeaders'] = streamInfo.audio!.headers;
-        mediaItem.add(currMed);
-        final updatedQueue = List<MediaItem>.from(queue.value);
-        if (updatedQueue.isEmpty) {
-          updatedQueue.add(currMed);
-          currentIndex = 0;
-        } else {
-          final existingIndex = updatedQueue.indexWhere(
-            (item) => item.id == currMed.id || item.id == originalSeedId,
-          );
-          if (existingIndex >= 0) {
-            updatedQueue[existingIndex] = currMed;
-            currentIndex = existingIndex;
-          } else {
-            updatedQueue.insert(0, currMed);
-            currentIndex = 0;
-          }
-        }
-        queue.add(updatedQueue);
-        playbackState
-            .add(playbackState.value.copyWith(queueIndex: currentIndex));
-
-        if (_playList.children.isNotEmpty) {
-          await _playList.clear();
-        }
-        try {
-          await _playList.add(_createAudioSource(currMed));
-        } catch (_) {
-          await _player.setAudioSource(_playList);
-          await _playList.add(_createAudioSource(currMed));
-        }
-        if (requestId != _playbackRequestId) {
-          return;
-        }
-        isSongLoading = false;
-        _broadcastPlaybackState();
-
-        // Normalize audio
-        if (loudnessNormalizationEnabled && GetPlatform.isAndroid) {
-          _normalizeVolume(streamInfo.audio!.loudnessDb);
-        }
-
-        try {
-          await _player.seek(Duration.zero);
-        } catch (_) {}
-        unawaited(_startPlayback());
-        _broadcastPlaybackState();
+        if (shuffleModeEnabled) _shuffleCmd(0);
+        await customAction('playByIndex', {'index': 0});
         break;
 
       case 'toggleSkipSilence':
@@ -991,7 +1037,8 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
                   .get(currentSongId))["streamInfo"];
 
               _normalizeVolume(
-                  streamInfo == null ? 0 : streamInfo[1]["loudnessDb"]);
+                streamInfo == null ? 0 : streamInfo[1]["loudnessDb"],
+              );
             }
           } catch (e) {
             printERROR(e);
@@ -1000,7 +1047,12 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
         break;
 
       case 'shuffleQueue':
-        final currentQueue = queue.value;
+        if (queue.value.isEmpty ||
+            currentIndex < 0 ||
+            currentIndex >= queue.value.length) {
+          return;
+        }
+        final currentQueue = List<MediaItem>.from(queue.value);
         final currentItem = currentQueue[currentIndex];
         currentQueue.remove(currentItem);
         currentQueue.shuffle();
@@ -1011,6 +1063,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
         break;
 
       case 'reorderQueue':
+        _unplayableQueueIndices.clear();
         final result = reorderQueue<MediaItem>(
           items: queue.value,
           oldIndex: extras!['oldIndex'] as int,
@@ -1020,20 +1073,28 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
         currentIndex = result.currentIndex;
         queue.add(result.items);
         mediaItem.add(result.items[currentIndex]);
+        if (shuffleModeEnabled) _shuffleCmd(currentIndex);
         break;
 
       case 'addPlayNextItem':
+        _unplayableQueueIndices.clear();
         final song = extras!['mediaItem'] as MediaItem;
-        final currentQueue = queue.value;
-        currentQueue.insert(currentIndex + 1, song);
+        final currentQueue = List<MediaItem>.from(queue.value);
+        final insertIndex = (currentIndex + 1).clamp(0, currentQueue.length);
+        currentQueue.insert(insertIndex, song);
         queue.add(currentQueue);
         if (shuffleModeEnabled) {
-          shuffledQueue.insert(currentShuffleIndex + 1, song.id);
+          shuffledQueue = shuffledQueue
+              .map((index) => index >= insertIndex ? index + 1 : index)
+              .toList();
+          shuffledQueue.insert(currentShuffleIndex + 1, insertIndex);
         }
         break;
 
       case 'openEqualizer':
-        await EqualizerService.openEqualizer(_player.androidAudioSessionId ?? 0);
+        await EqualizerService.openEqualizer(
+          _player.androidAudioSessionId ?? 0,
+        );
         break;
 
       case 'saveSession':
@@ -1061,13 +1122,18 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
         break;
 
       case 'clearQueue':
-        customAction("reorderQueue", {'oldIndex': currentIndex, 'newIndex': 0});
-        final newQueue = queue.value;
-        newQueue.removeRange(1, newQueue.length);
-        queue.add(newQueue);
+        _unplayableQueueIndices.clear();
+        if (queue.value.isEmpty ||
+            currentIndex < 0 ||
+            currentIndex >= queue.value.length) {
+          return;
+        }
+        final currentItem = queue.value[currentIndex];
+        queue.add(<MediaItem>[currentItem]);
+        currentIndex = 0;
+        mediaItem.add(currentItem);
         if (shuffleModeEnabled) {
-          shuffledQueue.clear();
-          shuffledQueue.add(newQueue[0].id);
+          shuffledQueue = [0];
           currentShuffleIndex = 0;
         }
         break;
@@ -1095,11 +1161,13 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   }
 
   void _shuffleCmd(int index) {
-    final queueIds = queue.value.toList().map((item) => item.id).toList();
-    final currentSongId = (index >= 0 && index < queueIds.length) ? queueIds.removeAt(index) : null;
-    queueIds.shuffle();
-    if (currentSongId != null) queueIds.insert(0, currentSongId);
-    shuffledQueue = queueIds;
+    final queueIndices = List<int>.generate(queue.value.length, (i) => i);
+    final currentSongIndex = (index >= 0 && index < queueIndices.length)
+        ? queueIndices.removeAt(index)
+        : null;
+    queueIndices.shuffle();
+    if (currentSongIndex != null) queueIndices.insert(0, currentSongIndex);
+    shuffledQueue = queueIndices;
     currentShuffleIndex = 0;
   }
 
@@ -1111,8 +1179,17 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     // 10^(difference / 20) converts dB difference to a linear volume factor
     final volumeAdjustment = pow(10.0, loudnessDifference / 20.0);
     printINFO(
-        "loudness:$currentLoudnessDb Normalized volume: $volumeAdjustment");
+      "loudness:$currentLoudnessDb Normalized volume: $volumeAdjustment",
+    );
     _player.setVolume(volumeAdjustment.toDouble().clamp(0, 1.0));
+  }
+
+  void _notifyPlayError(String message) {
+    if (Get.isRegistered<PlayerController>()) {
+      Get.find<PlayerController>().notifyPlayError(message);
+    } else {
+      printERROR('Playback error without PlayerController: $message');
+    }
   }
 
   Future<void> saveSessionData() async {
@@ -1127,8 +1204,11 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       final position = _player.position.inMilliseconds;
       final prevSessionData = await SqliteStore.openBox("prevSessionData");
       await prevSessionData.clear();
-      await prevSessionData.putAll(
-          {"queue": queueData, "position": position, "index": currIndex});
+      await prevSessionData.putAll({
+        "queue": queueData,
+        "position": position,
+        "index": currIndex,
+      });
       await prevSessionData.close();
       printINFO("Saved session data");
     }
@@ -1136,23 +1216,26 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
 
   /// Android Auto
   @override
-  Future<List<MediaItem>> getChildren(String parentMediaId,
-      [Map<String, dynamic>? options]) async {
+  Future<List<MediaItem>> getChildren(
+    String parentMediaId, [
+    Map<String, dynamic>? options,
+  ]) async {
     return _mediaLibrary.getByRootId(parentMediaId);
   }
 
   @override
   ValueStream<Map<String, dynamic>> subscribeToChildren(String parentMediaId) {
     return Stream.fromFuture(
-            _mediaLibrary.getByRootId(parentMediaId).then((items) => items))
-        .map((_) => <String, dynamic>{})
-        .shareValue();
+      _mediaLibrary.getByRootId(parentMediaId).then((items) => items),
+    ).map((_) => <String, dynamic>{}).shareValue();
   }
 
   // only for Android Auto
   @override
-  Future<void> playFromMediaId(String mediaId,
-      [Map<String, dynamic>? extras]) async {
+  Future<void> playFromMediaId(
+    String mediaId, [
+    Map<String, dynamic>? extras,
+  ]) async {
     customEvent.add({
       'eventType': 'playFromMediaId',
       'songId': mediaId,
@@ -1173,17 +1256,26 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
 
   @override
   Future<void> stop() async {
+    ++_playbackRequestId;
+    _cancelNearEndTimer();
+    await _initialization;
+    try {
+      await _sourceTransition.timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      printERROR('Audio source transition timed out while stopping');
+    }
     await _player.stop();
     return super.stop();
   }
 
-// Work around used [useNewInstanceOfExplode = false] to Fix Connection closed before full header was received issue
+  // Work around used [useNewInstanceOfExplode = false] to Fix Connection closed before full header was received issue
   Future<HMStreamingData> checkNGetUrl(
     String songId, {
     MediaItem? providerTrack,
     bool generateNewUrl = false,
     bool offlineReplacementUrl = false,
   }) async {
+    await _initialization;
     return PlaybackSourceResolver(cacheDirPath: _cacheDir).resolveStreamData(
       songId,
       providerTrack: providerTrack,
@@ -1218,7 +1310,10 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
             generateNewUrl: true,
           );
           if (freshStreamInfo.playable) {
-            return _ResolvedSongPlayback(song: song, streamInfo: freshStreamInfo);
+            return _ResolvedSongPlayback(
+              song: song,
+              streamInfo: freshStreamInfo,
+            );
           }
           streamInfo = freshStreamInfo;
         }
@@ -1283,10 +1378,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       printERROR("Error resolving song playback for ${song.id}: $e");
       return _ResolvedSongPlayback(
         song: song,
-        streamInfo: HMStreamingData(
-          playable: false,
-          statusMSG: "networkError",
-        ),
+        streamInfo: HMStreamingData(playable: false, statusMSG: "networkError"),
       );
     }
   }
@@ -1302,7 +1394,9 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   }
 
   Future<void> _replaceSongInQueue(
-      String oldSongId, MediaItem recoveredSong) async {
+    String oldSongId,
+    MediaItem recoveredSong,
+  ) async {
     final updatedQueue = queue.value
         .map((item) => item.id == oldSongId ? recoveredSong : item)
         .toList();
@@ -1318,10 +1412,7 @@ class UrlError extends Error {
 }
 
 class _ResolvedSongPlayback {
-  _ResolvedSongPlayback({
-    required this.song,
-    required this.streamInfo,
-  });
+  _ResolvedSongPlayback({required this.song, required this.streamInfo});
 
   final MediaItem song;
   final HMStreamingData streamInfo;
@@ -1355,21 +1446,13 @@ class MediaLibrary {
 
   List<MediaItem> getRoot() {
     return [
-      MediaItem(
-        id: songsRootId,
-        title: S.current.songs,
-        playable: false,
-      ),
+      MediaItem(id: songsRootId, title: S.current.songs, playable: false),
       MediaItem(
         id: favoritesRootId,
         title: S.current.favorites,
         playable: false,
       ),
-      MediaItem(
-        id: albumsRootId,
-        title: S.current.albums,
-        playable: false,
-      ),
+      MediaItem(id: albumsRootId, title: S.current.albums, playable: false),
       MediaItem(
         id: playlistsRootId,
         title: S.current.playlists,
@@ -1390,8 +1473,10 @@ class MediaLibrary {
     final box = await SqliteStore.openBox("LibraryPlaylists");
     final playlists = box.values
         .map((item) => Playlist.fromJson(item))
-        .where((playlist) => !LibraryPlaylistsController.reservedCollectionIds
-            .contains(playlist.playlistId))
+        .where(
+          (playlist) => !LibraryPlaylistsController.reservedCollectionIds
+              .contains(playlist.playlistId),
+        )
         .map((playlist) => playlist.toMediaItem())
         .toList();
     await box.close();

@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:estrella_music/services/storage/safe_secure_storage.dart';
+import 'package:estrella_music/services/config/runtime_environment.dart';
 import 'package:http/http.dart' as http;
 
 import 'notification_service.dart';
@@ -27,9 +28,7 @@ Future<void> estrellaFcmBackgroundHandler(RemoteMessage remoteMessage) async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   await Firebase.initializeApp();
-  try {
-    await dotenv.load(fileName: '.env');
-  } catch (_) {}
+  await RuntimeEnvironment.load(logMissing: false);
 
   final data = Map<String, dynamic>.from(remoteMessage.data);
   if (data['app_id'] != NotificationService.appId ||
@@ -153,6 +152,9 @@ class FcmNotificationService {
         NotificationService.handleNativeNotification(data);
       });
 
+      // Joss Red sends through FCM registration tokens; onRegistered emits
+      // Firebase Installation IDs and cannot replace this stream yet.
+      // ignore: deprecated_member_use
       FirebaseMessaging.instance.onTokenRefresh.listen((_) {
         registerCurrentToken(force: true);
       });
@@ -182,6 +184,8 @@ class FcmNotificationService {
       }
       final jwt = await SafeSecureStorage.read('jwt_token');
       var base = dotenv.env['JOSSRED']?.trim();
+      // Joss Red's notification API still requires an FCM registration token.
+      // ignore: deprecated_member_use
       final deviceToken = await FirebaseMessaging.instance.getToken();
       final permission =
           await FirebaseMessaging.instance.getNotificationSettings();
@@ -247,6 +251,7 @@ class FcmNotificationService {
       }
       final jwt = await SafeSecureStorage.read('jwt_token');
       var base = dotenv.env['JOSSRED']?.trim();
+      // ignore: deprecated_member_use
       final deviceToken = await FirebaseMessaging.instance.getToken();
       if (jwt == null ||
           jwt.isEmpty ||

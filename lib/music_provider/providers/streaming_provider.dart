@@ -52,7 +52,13 @@ class StreamingProvider
         _tokenLoader = tokenLoader,
         _playbackContextLoader = playbackContextLoader,
         _ipResolver = ipResolver ?? PublicIpResolver(),
-        _client = client ?? Dio();
+        _client = client ?? Dio() {
+    // Dio otherwise permits requests without a deadline. A stalled backend
+    // would keep the player loading and block the serialized resolver queue.
+    _client.options.connectTimeout ??= const Duration(seconds: 8);
+    _client.options.sendTimeout ??= const Duration(seconds: 10);
+    _client.options.receiveTimeout ??= const Duration(seconds: 20);
+  }
 
   static const providerId = 'joss.streaming';
   static const legacyProviderId = 'joss.emusic';
@@ -101,7 +107,8 @@ class StreamingProvider
       request: _catalogRequest,
       visitorData: playbackContext.visitorData,
       languageCode: context.settings['languageCode']?.toString() ?? 'en',
-      clientName: (clientName != null && clientName.isNotEmpty) ? clientName : null,
+      clientName:
+          (clientName != null && clientName.isNotEmpty) ? clientName : null,
     );
     try {
       final response = await _request('GET', 'capabilities');
@@ -513,7 +520,7 @@ class StreamingProvider
     _serverResolutionTail = release.future;
     await previous;
     try {
-      return await loader();
+      return await loader().timeout(const Duration(seconds: 25));
     } finally {
       release.complete();
     }

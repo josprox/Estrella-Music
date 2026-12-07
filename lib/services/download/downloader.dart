@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:dio/dio.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart' hide Response;
 import 'package:estrella_music/services/auth/catalog_recovery_service.dart';
 import 'package:estrella_music/services/background/background_execution_service.dart';

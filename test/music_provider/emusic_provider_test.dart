@@ -44,6 +44,12 @@ void main() {
     expect(results.artists.single.name, 'Estrella');
   });
 
+  test('configures finite network deadlines for streaming requests', () {
+    expect(dio.options.connectTimeout, const Duration(seconds: 8));
+    expect(dio.options.sendTimeout, const Duration(seconds: 10));
+    expect(dio.options.receiveTimeout, const Duration(seconds: 20));
+  });
+
   test('loads track, album, artist, artwork and authorized playback', () async {
     expect((await provider.getTrack('t1'))?.title, 'Star');
     expect(
@@ -124,6 +130,23 @@ void main() {
     await offline.initialize(const MusicProviderContext(profileId: 'offline'));
     expect(offline.capabilities.tracks, isTrue);
     expect(offline.capabilities.sync, isTrue);
+  });
+
+  test('uses the server URL stored in the music profile without a global URL',
+      () async {
+    final profileScoped = StreamingProvider(
+      baseUrl: () => '',
+      tokenLoader: () async => 'joss-red-jwt',
+      client: dio,
+    );
+
+    await profileScoped.initialize(const MusicProviderContext(
+      profileId: 'profile-server',
+      settings: {'serverUrl': 'https://emusic.test'},
+    ));
+
+    expect((await profileScoped.getTrack('t1'))?.title, 'Star');
+    expect(adapter.lastProfileId, 'profile-server');
   });
 
   test('reports missing authentication and provider errors explicitly',
@@ -282,6 +305,7 @@ class _StreamingAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final path = options.uri.path;
+    lastProfileId = options.headers['X-Music-Profile-Id']?.toString();
     dynamic body;
     var status = 200;
     if (path.endsWith('/capabilities')) {

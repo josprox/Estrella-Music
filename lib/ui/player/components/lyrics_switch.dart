@@ -1,8 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/generated/l10n.dart';
-import 'package:estrella_music/ui/utils/theme_controller.dart';
-import 'package:toggle_switch/toggle_switch.dart';
 
 import 'package:estrella_music/ui/player/player_controller.dart';
 
@@ -16,21 +14,14 @@ class LyricsSwitch extends StatelessWidget {
       () => playerController.showLyricsflag.value
           ? Padding(
               padding: const EdgeInsets.only(bottom: 10.0),
-              child: ToggleSwitch(
-                minWidth: 90.0,
-                cornerRadius: 20.0,
-                activeBgColors: [
-                  [Theme.of(context).primaryColor.withLightness(0.4)],
-                  [Theme.of(context).primaryColor.withLightness(0.4)]
+              child: SegmentedButton<int>(
+                segments: [
+                  ButtonSegment(value: 0, label: Text(S.current.synced)),
+                  ButtonSegment(value: 1, label: Text(S.current.plain)),
                 ],
-                activeFgColor: Colors.white,
-                inactiveBgColor: Theme.of(context).colorScheme.secondary,
-                inactiveFgColor: Colors.white,
-                initialLabelIndex: playerController.lyricsMode.value,
-                totalSwitches: 2,
-                labels: [S.current.synced, S.current.plain],
-                radiusStyle: true,
-                onToggle: playerController.changeLyricsMode,
+                selected: {playerController.lyricsMode.value},
+                onSelectionChanged: (selection) =>
+                    playerController.changeLyricsMode(selection.first),
               ),
             )
           : const SizedBox.shrink(),

@@ -4,7 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:estrella_music/services/system/translation_service.dart';
 import 'package:estrella_music/services/storage/sqlite_store.dart';
 import 'package:get/get.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -16,6 +16,7 @@ import 'package:estrella_music/services/download/downloader.dart';
 import 'package:estrella_music/ui/screens/Playlist/playlist_screen_controller.dart';
 import 'package:estrella_music/ui/widgets/snackbar.dart';
 import 'package:estrella_music/services/music/synced_lyrics_service.dart';
+import 'package:estrella_music/services/music/playback_completion_policy.dart';
 import '/ui/screens/Settings/settings_screen_controller.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:estrella_music/services/music/windows_audio_service.dart';
@@ -116,7 +117,11 @@ class PlayerController extends GetxController
   final isPlayerVisible = false.obs;
 
   late StreamSubscription<bool> keyboardSubscription;
+  final List<StreamSubscription<dynamic>> _playerSubscriptions = [];
   Timer? _persistenceTimer;
+  int _mediaItemGeneration = 0;
+  int _lyricsRequestId = 0;
+  int _translationRequestId = 0;
 
   @override
   onInit() {
@@ -221,9 +226,15 @@ class PlayerController extends GetxController
   }
 
   void _listenForChangesInPlayerState() {
-    _audioHandler.playbackState.listen((playerState) {
+    _playerSubscriptions.add(_audioHandler.playbackState.listen((playerState) {
       final isPlaying = playerState.playing;
       final processingState = playerState.processingState;
+      final queueIndex = playerState.queueIndex;
+      if (queueIndex != null &&
+          queueIndex >= 0 &&
+          queueIndex < currentQueue.length) {
+        currentSongIndex.value = queueIndex;
+      }
       if (isPlaying && processingState != AudioProcessingState.buffering) {
         buttonState.value = PlayButtonState.playing;
       } else if (processingState == AudioProcessingState.loading) {
@@ -246,7 +257,7 @@ class PlayerController extends GetxController
       if (currentSong.value != null) {
         _updateDiscordRPC(currentSong.value!, isPlaying);
       }
-    });
+    }));
   }
 
   void _setWakelock(bool enable) {
@@ -268,11 +279,14 @@ class PlayerController extends GetxController
   }
 
   void _listenForChangesInPosition() {
-    AudioService.position.listen((position) {
+    _playerSubscriptions.add(AudioService.position.listen((position) {
       final oldState = progressBarStatus.value;
       if (isSleepEndOfSongActive.isTrue) {
         timerDurationLeft.value = oldState.total.inSeconds - position.inSeconds;
-        if (timerDurationLeft.value == 1) {
+        if (PlaybackCompletionPolicy.isAtActualEnd(
+          position: position,
+          duration: oldState.total,
+        )) {
           pause();
           cancelSleepTimer();
         }
@@ -282,17 +296,18 @@ class PlayerController extends GetxController
         val.buffered = oldState.buffered;
         val.total = oldState.total;
       });
-    });
+    }));
   }
 
   void _listenForChangesInBufferedPosition() {
-    _audioHandler.playbackState.listen((playbackState) {
+    _playerSubscriptions
+        .add(_audioHandler.playbackState.listen((playbackState) {
       final oldState = progressBarStatus.value;
       if (progressBarStatus.value.total.inSeconds != 0 &&
           playbackState.bufferedPosition.inSeconds /
                   progressBarStatus.value.total.inSeconds >=
-              0.98) {
-        if (_newSongFlag) {
+              0.999) {
+        if (_newSongFlag && currentSong.value != null) {
           _audioHandler.customAction(
               "checkWithCacheDb", {'mediaItem': currentSong.value!});
           _newSongFlag = false;
@@ -303,26 +318,61 @@ class PlayerController extends GetxController
         val.current = oldState.current;
         val.total = oldState.total;
       });
-    });
+    }));
   }
 
   void _listenForChangesInDuration() {
-    _audioHandler.mediaItem.listen((mediaItem) async {
+    _playerSubscriptions.add(_audioHandler.mediaItem.listen((mediaItem) async {
+      final previousSongId = currentSong.value?.id;
+      final isNewTrack = mediaItem != null && previousSongId != mediaItem.id;
+      final generation =
+          mediaItem == null ? _mediaItemGeneration : ++_mediaItemGeneration;
+      if (isNewTrack) {
+        ++_lyricsRequestId;
+        ++_translationRequestId;
+        isLyricsLoading.value = false;
+        isTranslationLoading.value = false;
+        lyrics.value = {"synced": "", "plainLyrics": ""};
+        translatedLyrics.value = {"synced": "", "plainLyrics": ""};
+        showLyricsflag.value = false;
+      }
       final oldState = progressBarStatus.value;
       progressBarStatus.update((val) {
         val!.total = mediaItem?.duration ?? Duration.zero;
-        val.current = oldState.current;
-        val.buffered = oldState.buffered;
+        val.current = isNewTrack ? Duration.zero : oldState.current;
+        val.buffered = isNewTrack ? Duration.zero : oldState.buffered;
       });
       if (mediaItem != null) {
         printINFO(mediaItem.title);
         _newSongFlag = true;
         isCurrentSongBuffered.value = false;
         currentSong.value = mediaItem;
-        currentSongIndex.value = currentQueue
-            .indexWhere((element) => element.id == currentSong.value!.id);
+        final stateIndex = _audioHandler.playbackState.value.queueIndex;
+        final identityIndex =
+            currentQueue.indexWhere((element) => identical(element, mediaItem));
+        currentSongIndex.value = stateIndex != null &&
+                stateIndex >= 0 &&
+                stateIndex < currentQueue.length &&
+                currentQueue[stateIndex].id == mediaItem.id
+            ? stateIndex
+            : (identityIndex >= 0
+                ? identityIndex
+                : currentQueue
+                    .indexWhere((element) => element.id == mediaItem.id));
+        if (!isNewTrack) {
+          _updateDiscordRPC(
+            mediaItem,
+            buttonState.value == PlayButtonState.playing,
+          );
+          _saveSession();
+          return;
+        }
         await _checkFav();
-        await _addToRP(currentSong.value!);
+        await _addToRP(mediaItem);
+        if (generation != _mediaItemGeneration ||
+            currentSong.value?.id != mediaItem.id) {
+          return;
+        }
         _updateDiscordRPC(
             mediaItem, buttonState.value == PlayButtonState.playing);
         if (isRadioModeOn &&
@@ -331,18 +381,18 @@ class PlayerController extends GetxController
             (currentSong.value!.id == currentQueue.last.id)) {
           await _addRadioContinuation(radioInitiatorItem!);
         }
-        lyrics.value = {"synced": "", "plainLyrics": ""};
-        translatedLyrics.value = {"synced": "", "plainLyrics": ""};
-        showLyricsflag.value = false;
         if (isDesktopLyricsDialogOpen) {
           Navigator.pop(Get.context!);
         }
 
         // Auto-load lyrics and translation in background
         Future.delayed(const Duration(milliseconds: 800), () {
-          if (currentSong.value?.id == mediaItem.id) {
+          if (generation == _mediaItemGeneration &&
+              currentSong.value?.id == mediaItem.id) {
             loadLyrics().then((_) {
-              if (isTranslationEnabled.value) {
+              if (generation == _mediaItemGeneration &&
+                  currentSong.value?.id == mediaItem.id &&
+                  isTranslationEnabled.value) {
                 loadTranslation();
               }
             });
@@ -361,42 +411,58 @@ class PlayerController extends GetxController
         _saveSession();
         _broadcastPlaybackState();
       }
-    });
+    }));
   }
 
   void _listenForPlaylistChange() {
-    _audioHandler.queue.listen((queue) {
+    _playerSubscriptions.add(_audioHandler.queue.listen((queue) {
       currentQueue.value = queue;
       currentQueue.refresh();
-    });
+    }));
   }
 
   Future<void> _restorePrevSession() async {
+    final restoreRequestId = _queueRequestId;
     final restrorePrevSessionEnabled =
         SqliteStore.box("AppPrefs").get("restrorePlaybackSession") ?? false;
-    if (restrorePrevSessionEnabled) {
-      final prevSessionData = await SqliteStore.openBox("prevSessionData");
-      if (prevSessionData.keys.isNotEmpty) {
-        final songList = (prevSessionData.get("queue") as List)
-            .map((e) => MediaItemBuilder.fromJson(e))
-            .toList();
-        final int currentIndex = prevSessionData.get("index");
-        final int position = prevSessionData.get("position");
-        prevSessionData.close();
-        await _audioHandler.addQueueItems(songList);
-        _playerPanelCheck(restoreSession: true);
-        try {
-          await _audioHandler.customAction("playByIndex", {
-            "index": currentIndex,
-            "position": position,
-            "restoreSession": true
-          });
-        } catch (e) {
-          printERROR("Failed to restore previous session playback: $e");
+    try {
+      if (restrorePrevSessionEnabled) {
+        final prevSessionData = await SqliteStore.openBox("prevSessionData");
+        final rawQueue = prevSessionData.get("queue");
+        final rawIndex = prevSessionData.get("index");
+        final rawPosition = prevSessionData.get("position");
+        await prevSessionData.close();
+        if (rawQueue is! List || rawQueue.isEmpty) return;
+
+        final songList = <MediaItem>[];
+        for (final rawSong in rawQueue) {
+          try {
+            songList.add(MediaItemBuilder.fromJson(rawSong));
+          } catch (error) {
+            printERROR('Ignoring invalid restored queue entry: $error');
+          }
         }
+        if (songList.isEmpty) return;
+        final currentIndex = (rawIndex is num ? rawIndex.toInt() : 0)
+            .clamp(0, songList.length - 1);
+        final position =
+            (rawPosition is num ? rawPosition.toInt() : 0).clamp(0, 1 << 53);
+
+        if (restoreRequestId != _queueRequestId) return;
+        await _audioHandler.updateQueue(songList);
+        if (restoreRequestId != _queueRequestId) return;
+        _playerPanelCheck(restoreSession: true);
+        await _audioHandler.customAction("playByIndex", {
+          "index": currentIndex,
+          "position": position,
+          "restoreSession": true,
+        });
       }
+    } catch (e) {
+      printERROR("Failed to restore previous session playback: $e");
+    } finally {
+      _startSessionPersistence();
     }
-    _startSessionPersistence();
   }
 
   /// Restores the queue stored in the currently active profile namespace.
@@ -450,11 +516,11 @@ class PlayerController extends GetxController
   }
 
   void _listenForCustomEvents() {
-    _audioHandler.customEvent.listen((event) {
+    _playerSubscriptions.add(_audioHandler.customEvent.listen((event) {
       if (event['eventType'] == 'playFromMediaId') {
         _playViaAndroidAuto(event['songId'], event['libraryId']);
       }
-    });
+    }));
   }
 
   List<MediaItem> _mergeSeedIntoWatchTracks(
@@ -517,10 +583,9 @@ class PlayerController extends GetxController
             return;
           }
           radioContinuationParam = content['additionalParamsForNext'];
-          final tracks = (content['tracks'] as List?)
-                  ?.whereType<MediaItem>()
-                  .toList() ??
-              const <MediaItem>[];
+          final tracks =
+              (content['tracks'] as List?)?.whereType<MediaItem>().toList() ??
+                  const <MediaItem>[];
           if (tracks.isNotEmpty) {
             final mergedTracks = _mergeSeedIntoWatchTracks(
               tracks,
@@ -558,10 +623,9 @@ class PlayerController extends GetxController
             return;
           }
           radioContinuationParam = content['additionalParamsForNext'];
-          final recTracks = (content['tracks'] as List?)
-                  ?.whereType<MediaItem>()
-                  .toList() ??
-              const <MediaItem>[];
+          final recTracks =
+              (content['tracks'] as List?)?.whereType<MediaItem>().toList() ??
+                  const <MediaItem>[];
           if (recTracks.isNotEmpty) {
             final mergedTracks = _mergeSeedIntoWatchTracks(
               recTracks,
@@ -648,13 +712,21 @@ class PlayerController extends GetxController
       case PlayAlbumIntent(:final tracks, :final startIndex, :final playFrom):
         await playPlayListSong(tracks, startIndex, playfrom: playFrom);
         break;
-      case PlayPlaylistIntent(:final tracks, :final startIndex, :final playFrom):
+      case PlayPlaylistIntent(
+          :final tracks,
+          :final startIndex,
+          :final playFrom
+        ):
         await playPlayListSong(tracks, startIndex, playfrom: playFrom);
         break;
       case StartRadioIntent(:final seedTrack, :final playlistId):
         await startRadio(seedTrack, playlistid: playlistId);
         break;
-      case PlayTrackListIntent(:final tracks, :final startIndex, :final playFrom):
+      case PlayTrackListIntent(
+          :final tracks,
+          :final startIndex,
+          :final playFrom
+        ):
         await playPlayListSong(tracks, startIndex, playfrom: playFrom);
         break;
       case PlayTrackStandaloneIntent(:final track):
@@ -831,9 +903,9 @@ class PlayerController extends GetxController
 
   Future<void> toggleShuffleMode() async {
     final shuffleModeEnabled = isShuffleModeEnabled.value;
-    shuffleModeEnabled
-        ? _audioHandler.setShuffleMode(AudioServiceShuffleMode.none)
-        : _audioHandler.setShuffleMode(AudioServiceShuffleMode.all);
+    await _audioHandler.setShuffleMode(shuffleModeEnabled
+        ? AudioServiceShuffleMode.none
+        : AudioServiceShuffleMode.all);
     isShuffleModeEnabled.value = !shuffleModeEnabled;
     await SqliteStore.box("AppPrefs")
         .put("isShuffleModeEnabled", !shuffleModeEnabled);
@@ -844,6 +916,10 @@ class PlayerController extends GetxController
       isQueueLoopModeEnabled.value = SqliteStore.box("AppPrefs")
           .get("queueLoopModeEnabled", defaultValue: false);
     }
+    await _audioHandler.customAction(
+      "toggleQueueLoopMode",
+      {"enable": isQueueLoopModeEnabled.value},
+    );
   }
 
   void onReorder(int oldIndex, int newIndex) {
@@ -859,26 +935,26 @@ class PlayerController extends GetxController
     isQueueReorderingInProcess.value = false;
   }
 
-  void play() {
-    _audioHandler.play();
+  Future<void> play() async {
+    await _audioHandler.play();
     _broadcastPlaybackState();
   }
 
-  void pause() {
-    _audioHandler.pause();
+  Future<void> pause() async {
+    await _audioHandler.pause();
     _broadcastPlaybackState();
   }
 
-  void closePlayer() {
-    pause();
+  Future<void> closePlayer() async {
+    await pause();
     isPlayerVisible.value = false;
     playerPanelMinHeight.value = 0.0;
     DiscordRpcService().clearPresence();
   }
 
-  void playPause() {
+  Future<void> playPause() async {
     if (initFlagForPlayer) return;
-    _audioHandler.playbackState.value.playing ? pause() : play();
+    await (_audioHandler.playbackState.value.playing ? pause() : play());
   }
 
   void prev() {
@@ -889,16 +965,14 @@ class PlayerController extends GetxController
     await _audioHandler.skipToNext();
   }
 
-  void seek(Duration position) {
-    _audioHandler.seek(position);
+  Future<void> seek(Duration position) async {
+    await _audioHandler.seek(position);
     if (currentSong.value != null) {
       _updateDiscordRPC(
           currentSong.value!, buttonState.value == PlayButtonState.playing,
           position: position);
     }
-    Future.delayed(const Duration(milliseconds: 100), () {
-      _broadcastPlaybackState();
-    });
+    _broadcastPlaybackState();
   }
 
   void _broadcastPlaybackState() {
@@ -1097,48 +1171,49 @@ class PlayerController extends GetxController
   }
 
   Future<void> loadLyrics() async {
-    if (lyrics["synced"].isEmpty && lyrics['plainLyrics'].isEmpty) {
-      isLyricsLoading.value = true;
-      try {
-        final song = currentSong.value;
-        final providerLyrics =
-            song != null ? await _musicServices.lyricsFor(song) : null;
-        if (providerLyrics != null && !providerLyrics.isEmpty) {
-          lyrics.value = {
-            "synced": providerLyrics.synced ?? "",
-            "plainLyrics": providerLyrics.plain ?? "",
+    if (!_lyricsAreUnavailable) return;
+    final song = currentSong.value;
+    if (song == null) return;
+    final requestId = ++_lyricsRequestId;
+    final songId = song.id;
+    isLyricsLoading.value = true;
+    Map<String, dynamic> result = {"synced": "", "plainLyrics": "NA"};
+    try {
+      final providerLyrics = await _musicServices.lyricsFor(song);
+      if (!_isCurrentLyricsRequest(requestId, songId)) return;
+      if (providerLyrics != null && !providerLyrics.isEmpty) {
+        result = {
+          "synced": providerLyrics.synced ?? "",
+          "plainLyrics": providerLyrics.plain ?? "",
+        };
+      } else {
+        // This fallback belongs to the player, not to a concrete provider.
+        final onlineLyrics = await TranslationService.fetchOnlineLyrics(
+          title: song.title,
+          artist: song.artist ?? '',
+          album: song.album,
+          duration: song.duration,
+        );
+        if (!_isCurrentLyricsRequest(requestId, songId)) return;
+        if (onlineLyrics != null) {
+          result = {
+            "synced": onlineLyrics["synced"] ?? "",
+            "plainLyrics": onlineLyrics["plain"] ?? "",
           };
-        } else if (song != null) {
-          // This fallback belongs to the player, not to a concrete provider.
-          // eMusic and Local profiles therefore receive the same online lyrics
-          // and can use the translation control consistently.
-          try {
-            final onlineLyrics = await TranslationService.fetchOnlineLyrics(
-              title: song.title,
-              artist: song.artist ?? '',
-              album: song.album,
-              duration: song.duration,
-            );
-            if (onlineLyrics != null) {
-              lyrics.value = {
-                "synced": onlineLyrics["synced"] ?? "",
-                "plainLyrics": onlineLyrics["plain"] ?? "",
-              };
-            } else {
-              lyrics.value = {"synced": "", "plainLyrics": "NA"};
-            }
-          } catch (_) {
-            lyrics.value = {"synced": "", "plainLyrics": "NA"};
-          }
-        } else {
-          lyrics.value = {"synced": "", "plainLyrics": "NA"};
         }
-      } catch (e) {
-        lyrics.value = {"synced": "", "plainLyrics": "NA"};
       }
-      isLyricsLoading.value = false;
+    } catch (e) {
+      if (!_isCurrentLyricsRequest(requestId, songId)) return;
+    } finally {
+      if (_isCurrentLyricsRequest(requestId, songId)) {
+        lyrics.value = result;
+        isLyricsLoading.value = false;
+      }
     }
   }
+
+  bool _isCurrentLyricsRequest(int requestId, String songId) =>
+      requestId == _lyricsRequestId && currentSong.value?.id == songId;
 
   Future<void> showLyrics() async {
     showLyricsflag.value = !showLyricsflag.value;
@@ -1153,6 +1228,8 @@ class PlayerController extends GetxController
   Future<void> loadTranslation() async {
     final song = currentSong.value;
     if (song == null) return;
+    final requestId = ++_translationRequestId;
+    final songId = song.id;
 
     if (translatedLyrics["synced"].isNotEmpty ||
         translatedLyrics["plainLyrics"].isNotEmpty) {
@@ -1170,6 +1247,10 @@ class PlayerController extends GetxController
             cached["translatedPlain"]?.toString() ?? "";
         if (cachedTranslatedSynced.isNotEmpty ||
             cachedTranslatedPlain.isNotEmpty) {
+          if (!_isCurrentTranslationRequest(requestId, songId)) {
+            await lyricsBox.close();
+            return;
+          }
           translatedLyrics.value = {
             "synced": cachedTranslatedSynced,
             "plainLyrics": cachedTranslatedPlain,
@@ -1180,9 +1261,11 @@ class PlayerController extends GetxController
         }
       }
       await lyricsBox.close();
+      if (!_isCurrentTranslationRequest(requestId, songId)) return;
 
       if (_lyricsAreUnavailable) {
         await loadLyrics();
+        if (!_isCurrentTranslationRequest(requestId, songId)) return;
       }
 
       final originalSynced = lyrics["synced"].toString();
@@ -1190,6 +1273,7 @@ class PlayerController extends GetxController
 
       if (_isUnavailableLyricsText(originalSynced) &&
           _isUnavailableLyricsText(originalPlain)) {
+        if (!_isCurrentTranslationRequest(requestId, songId)) return;
         translatedLyrics.value = {"synced": "", "plainLyrics": ""};
         isTranslationLoading.value = false;
         return;
@@ -1197,6 +1281,7 @@ class PlayerController extends GetxController
 
       final neteaseRes = await TranslationService.fetchNetEaseTranslation(
           song.title, song.artist ?? "");
+      if (!_isCurrentTranslationRequest(requestId, songId)) return;
       if (neteaseRes != null) {
         final tSynced = neteaseRes["synced"] ?? "";
         final tPlain = neteaseRes["plain"] ?? "";
@@ -1244,6 +1329,8 @@ class PlayerController extends GetxController
       final tSynced = isSynced ? translatedResult : "";
       final tPlain = isSynced ? "" : translatedResult;
 
+      if (!_isCurrentTranslationRequest(requestId, songId)) return;
+
       translatedLyrics.value = {
         "synced": tSynced,
         "plainLyrics": tPlain,
@@ -1252,11 +1339,18 @@ class PlayerController extends GetxController
       await SyncedLyricsService.saveTranslation(song.id, tSynced, tPlain);
     } catch (e) {
       printERROR("Failed to load lyrics translation: $e");
-      translatedLyrics.value = {"synced": "", "plainLyrics": ""};
+      if (_isCurrentTranslationRequest(requestId, songId)) {
+        translatedLyrics.value = {"synced": "", "plainLyrics": ""};
+      }
     } finally {
-      isTranslationLoading.value = false;
+      if (_isCurrentTranslationRequest(requestId, songId)) {
+        isTranslationLoading.value = false;
+      }
     }
   }
+
+  bool _isCurrentTranslationRequest(int requestId, String songId) =>
+      requestId == _translationRequestId && currentSong.value?.id == songId;
 
   Future<void> toggleTranslation() async {
     isTranslationEnabled.value = !isTranslationEnabled.value;
@@ -1346,8 +1440,13 @@ class PlayerController extends GetxController
   /// Called from audio handler in case audio is not playable
   /// or returned streamInfo null due to network error
   void notifyPlayError(String message) {
-    ScaffoldMessenger.of(Get.context!).showSnackBar(snackbar(
-        Get.context!, message == "networkError" ? message.t : message,
+    final context = Get.context;
+    if (context == null) {
+      printERROR('Playback error without active UI: $message');
+      return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(snackbar(
+        context, message == "networkError" ? message.t : message,
         size: SanckBarSize.MEDIUM));
   }
 
@@ -1357,6 +1456,10 @@ class PlayerController extends GetxController
     // native media_kit player from this UI controller can leave native Windows
     // callbacks alive during hot restart and crash the Flutter runner.
     keyboardSubscription.cancel();
+    for (final subscription in _playerSubscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _playerSubscriptions.clear();
     _persistenceTimer?.cancel();
     scrollController.dispose();
     gesturePlayerStateAnimationController?.dispose();

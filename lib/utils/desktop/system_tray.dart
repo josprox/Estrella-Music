@@ -7,7 +7,7 @@ import 'package:get/get.dart';
 import 'package:estrella_music/ui/player/player_controller.dart';
 import 'package:estrella_music/ui/screens/Settings/settings_screen_controller.dart';
 import 'package:tray_manager/legacy.dart';
-import 'package:window_manager/window_manager.dart';
+import 'package:window_manager/legacy.dart';
 
 class DesktopSystemTray extends GetxService with TrayListener {
   late WindowListener listener;

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:estrella_music/services/music/playback_completion_policy.dart';
 import 'package:estrella_music/ui/player/player_controller.dart';
 
 void main() {
@@ -25,7 +26,8 @@ void main() {
       }
     }
 
-    test('When song is playing and ready, button is playing (never loading)', () {
+    test('When song is playing and ready, button is playing (never loading)',
+        () {
       final state = resolvePlayButtonState(
         isPlaying: true,
         processingState: AudioProcessingState.ready,
@@ -33,7 +35,9 @@ void main() {
       expect(state, PlayButtonState.playing);
     });
 
-    test('Defensive check: if isPlaying is true but processingState was momentarily loading, button shows playing', () {
+    test(
+        'Defensive check: if isPlaying is true but processingState was momentarily loading, button shows playing',
+        () {
       final state = resolvePlayButtonState(
         isPlaying: true,
         processingState: AudioProcessingState.loading,
@@ -57,7 +61,8 @@ void main() {
       expect(state, PlayButtonState.paused);
     });
 
-    test('When player is starting cold and loading, button displays loading', () {
+    test('When player is starting cold and loading, button displays loading',
+        () {
       final state = resolvePlayButtonState(
         isPlaying: false,
         processingState: AudioProcessingState.loading,
@@ -78,17 +83,13 @@ void main() {
     Duration? resolveEffectiveDuration({
       required Duration? playerDuration,
       required Duration? mediaItemDuration,
-    }) {
-      if (playerDuration != null && playerDuration.inMilliseconds > 1500) {
-        if (mediaItemDuration != null && mediaItemDuration.inMilliseconds > 1500) {
-          return playerDuration < mediaItemDuration ? playerDuration : mediaItemDuration;
-        }
-        return playerDuration;
-      }
-      return mediaItemDuration;
-    }
+    }) =>
+        PlaybackCompletionPolicy.effectiveDuration(
+          playerDuration: playerDuration,
+          metadataDuration: mediaItemDuration,
+        );
 
-    test('Takes minimum when container has trailing phantom padding larger than advertised track', () {
+    test('Trusts the native player duration over rounded catalog metadata', () {
       // Advertised track is 2:25 (145s), but WebM container reports 2:28 (148s)
       const mediaDur = Duration(seconds: 145);
       const playerDur = Duration(seconds: 148);
@@ -98,11 +99,12 @@ void main() {
         mediaItemDuration: mediaDur,
       );
 
-      // Ensures we don't wait for 3 seconds of phantom padding
-      expect(effective, mediaDur);
+      expect(effective, playerDur);
     });
 
-    test('Takes player duration when container stream is shorter than rounded catalog metadata', () {
+    test(
+        'Takes player duration when container stream is shorter than rounded catalog metadata',
+        () {
       // Advertised track is 2:25 (145s), but actual audio stream finishes at 2:24.5 (144.5s)
       const mediaDur = Duration(seconds: 145);
       const playerDur = Duration(milliseconds: 144500);
@@ -117,14 +119,6 @@ void main() {
   });
 
   group('Universal Cross-Platform Track Completion Engine', () {
-    int calculateUniversalOffsetMs(Duration duration) {
-      const universalOffsetMs = 1500;
-      if (duration.inMilliseconds < 4000) {
-        return (duration.inMilliseconds * 0.2).round();
-      }
-      return universalOffsetMs;
-    }
-
     bool shouldTriggerTrackCompletion({
       required Duration position,
       required Duration? duration,
@@ -134,19 +128,17 @@ void main() {
       if (isSongLoading || isTriggeringNext) {
         return false;
       }
-      if (duration != null && duration.inMilliseconds > 1500) {
-        final offset = calculateUniversalOffsetMs(duration);
-        final remainingMs = duration.inMilliseconds - position.inMilliseconds;
-        if (remainingMs <= offset) {
-          return true;
-        }
-      }
-      return false;
+      return PlaybackCompletionPolicy.isAtActualEnd(
+        position: position,
+        duration: duration,
+      );
     }
 
-    test('Universal: 2:24 of 2:25 smoothly triggers completion', () {
+    test('Universal: 2:24 of 2:25 preserves the final second', () {
       const duration = Duration(minutes: 2, seconds: 25); // 145,000 ms
-      const position = Duration(minutes: 2, seconds: 24); // 144,000 ms (remaining 1,000 ms <= 1,500 ms)
+      const position = Duration(
+          minutes: 2,
+          seconds: 24); // 144,000 ms (remaining 1,000 ms <= 1,500 ms)
 
       final triggers = shouldTriggerTrackCompletion(
         position: position,
@@ -155,12 +147,14 @@ void main() {
         isTriggeringNext: false,
       );
 
-      expect(triggers, isTrue);
+      expect(triggers, isFalse);
     });
 
-    test('Universal: 4:03 of 4:04 smoothly triggers completion', () {
+    test('Universal: 4:03 of 4:04 preserves the final second', () {
       const duration = Duration(minutes: 4, seconds: 4); // 244,000 ms
-      const position = Duration(minutes: 4, seconds: 3); // 243,000 ms (remaining 1,000 ms <= 1,500 ms)
+      const position = Duration(
+          minutes: 4,
+          seconds: 3); // 243,000 ms (remaining 1,000 ms <= 1,500 ms)
 
       final triggers = shouldTriggerTrackCompletion(
         position: position,
@@ -169,12 +163,14 @@ void main() {
         isTriggeringNext: false,
       );
 
-      expect(triggers, isTrue);
+      expect(triggers, isFalse);
     });
 
-    test('Universal: 3:36 of 3:37 smoothly triggers completion', () {
+    test('Universal: 3:36 of 3:37 preserves the final second', () {
       const duration = Duration(minutes: 3, seconds: 37); // 217,000 ms
-      const position = Duration(minutes: 3, seconds: 36); // 216,000 ms (remaining 1,000 ms <= 1,500 ms)
+      const position = Duration(
+          minutes: 3,
+          seconds: 36); // 216,000 ms (remaining 1,000 ms <= 1,500 ms)
 
       final triggers = shouldTriggerTrackCompletion(
         position: position,
@@ -183,10 +179,11 @@ void main() {
         isTriggeringNext: false,
       );
 
-      expect(triggers, isTrue);
+      expect(triggers, isFalse);
     });
 
-    test('In middle of track (e.g. 1:15 of 2:25), completion is NOT triggered', () {
+    test('In middle of track (e.g. 1:15 of 2:25), completion is NOT triggered',
+        () {
       const duration = Duration(minutes: 2, seconds: 25);
       const position = Duration(minutes: 1, seconds: 15);
 
@@ -200,10 +197,8 @@ void main() {
       expect(triggers, isFalse);
     });
 
-    test('Ultra-short track (e.g. 3.0s sound effect) scales offset proportionally (20%) without premature cutoff', () {
+    test('Ultra-short track is not cut proportionally', () {
       const duration = Duration(milliseconds: 3000);
-      final offset = calculateUniversalOffsetMs(duration);
-      expect(offset, 600); // 20% of 3000ms = 600ms, instead of 1500ms
 
       expect(
         shouldTriggerTrackCompletion(
@@ -222,6 +217,16 @@ void main() {
           isSongLoading: false,
           isTriggeringNext: false,
         ),
+        isFalse,
+      );
+
+      expect(
+        shouldTriggerTrackCompletion(
+          position: const Duration(milliseconds: 2900),
+          duration: duration,
+          isSongLoading: false,
+          isTriggeringNext: false,
+        ),
         isTrue,
       );
     });
@@ -236,19 +241,19 @@ void main() {
       required Duration position,
       required Duration? duration,
     }) {
-      if (userInitiatedPause || isPlaying || isSongLoading || isTriggeringNext) {
+      if (userInitiatedPause ||
+          isPlaying ||
+          isSongLoading ||
+          isTriggeringNext) {
         return false;
       }
-      if (duration != null && duration.inMilliseconds > 1500) {
-        final remainingMs = duration.inMilliseconds - position.inMilliseconds;
-        if (remainingMs <= 4000) {
-          return true;
-        }
-      }
-      return false;
+      return PlaybackCompletionPolicy.isAtActualEnd(
+        position: position,
+        duration: duration,
+      );
     }
 
-    test('When player stops at 2:24 of 2:25 without user pause, it auto-advances immediately', () {
+    test('A transient halt at 2:24 of 2:25 does not discard the ending', () {
       const duration = Duration(minutes: 2, seconds: 25);
       const position = Duration(minutes: 2, seconds: 24);
 
@@ -261,10 +266,12 @@ void main() {
         duration: duration,
       );
 
-      expect(shouldAdvance, isTrue);
+      expect(shouldAdvance, isFalse);
     });
 
-    test('When user intentionally pauses at 2:24 of 2:25, it does NOT auto-advance', () {
+    test(
+        'When user intentionally pauses at 2:24 of 2:25, it does NOT auto-advance',
+        () {
       const duration = Duration(minutes: 2, seconds: 25);
       const position = Duration(minutes: 2, seconds: 24);
 
@@ -280,7 +287,9 @@ void main() {
       expect(shouldAdvance, isFalse);
     });
 
-    test('When player is paused mid-track (e.g. 1:00 of 2:25), it does NOT auto-advance', () {
+    test(
+        'When player is paused mid-track (e.g. 1:00 of 2:25), it does NOT auto-advance',
+        () {
       const duration = Duration(minutes: 2, seconds: 25);
       const position = Duration(minutes: 1);
 
@@ -310,8 +319,10 @@ void main() {
       if (userInitiatedPause) return false;
       if (duration == null || duration.inMilliseconds <= 1500) return false;
 
-      final remainingMs = duration.inMilliseconds - currentPosition.inMilliseconds;
-      if (remainingMs <= 4000) {
+      if (PlaybackCompletionPolicy.isAtActualEnd(
+        position: currentPosition,
+        duration: duration,
+      )) {
         final advanced = currentPosition - lastPosition;
         if (advanced.inMilliseconds.abs() < 100) {
           return true; // Stall detected across any OS
@@ -320,9 +331,10 @@ void main() {
       return false;
     }
 
-    test('Watchdog triggers completion when audio halts anywhere in the last 4s across any platform', () {
+    test('Watchdog does not discard audio during a near-end buffer stall', () {
       const duration = Duration(minutes: 2, seconds: 25);
-      const frozenPosition = Duration(minutes: 2, seconds: 23, milliseconds: 500);
+      const frozenPosition =
+          Duration(minutes: 2, seconds: 23, milliseconds: 500);
 
       final shouldTrigger = checkNearEndStallWatchdog(
         currentPosition: frozenPosition,
@@ -333,10 +345,11 @@ void main() {
         isSongLoading: false,
       );
 
-      expect(shouldTrigger, isTrue);
+      expect(shouldTrigger, isFalse);
     });
 
-    test('Watchdog respects user pause near end of track and does NOT trigger', () {
+    test('Watchdog respects user pause near end of track and does NOT trigger',
+        () {
       const duration = Duration(minutes: 2, seconds: 25);
       const frozenPosition = Duration(minutes: 2, seconds: 24);
 

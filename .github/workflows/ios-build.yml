@@ -18,12 +18,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Create .env file
+      - name: Create environment file
+        env:
+          ENV_FILE_CONTENT: ${{ secrets.ENV_FILE }}
         run: |
-          if [ -z "${{ secrets.ENV_FILE }}" ]; then
-            echo "API_URL=https://emusic.josprox.com" > .env
+          if [ -z "$ENV_FILE_CONTENT" ]; then
+            printf '%s\n' '# Remote endpoints are optional for local mode.' > .env
           else
-            echo "${{ secrets.ENV_FILE }}" > .env
+            printf '%s' "$ENV_FILE_CONTENT" > .env
           fi
 
       - name: Setup Flutter

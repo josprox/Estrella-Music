@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+// flutter_markdown_plus still requires Flutter's ThemeData type.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as flutter_material;
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -17,7 +20,7 @@ class UpdateScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controller = Get.put(UpdateController());
-    final theme = Theme.of(context);
+    final theme = flutter_material.Theme.of(context);
 
     return Scaffold(
       backgroundColor: backgroundColor,

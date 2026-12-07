@@ -1,7 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:google_nav_bar/google_nav_bar.dart';
 import 'package:estrella_music/ui/screens/Home/home_screen_controller.dart';
+import 'package:estrella_music/generated/l10n.dart';
 
 class BottomNavBar extends StatelessWidget {
   const BottomNavBar({super.key});
@@ -52,28 +53,34 @@ class _M3ExpressiveNavBar extends StatelessWidget {
     final tabs = [
       GButton(
         icon: Icons.home_rounded,
+        text: S.current.home,
         leading: buildIcon(Icons.home_rounded, Icons.home_outlined, 0),
       ),
       GButton(
         icon: Icons.audiotrack_rounded,
+        text: S.current.songs,
         leading:
             buildIcon(Icons.audiotrack_rounded, Icons.audiotrack_outlined, 1),
       ),
       GButton(
         icon: Icons.search_rounded,
+        text: S.current.search,
         leading: buildIcon(Icons.search_rounded, Icons.search_outlined, 2),
       ),
       GButton(
         icon: Icons.album_rounded,
+        text: S.current.albums,
         leading: buildIcon(Icons.album_rounded, Icons.album_outlined, 3),
       ),
       GButton(
         icon: Icons.people_alt_rounded,
+        text: S.current.artists,
         leading: buildIcon(
             Icons.people_alt_rounded, Icons.people_outline_rounded, 4),
       ),
       GButton(
         icon: Icons.queue_music_rounded,
+        text: S.current.playlists,
         leading:
             buildIcon(Icons.queue_music_rounded, Icons.queue_music_outlined, 5),
       ),

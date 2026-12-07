@@ -39,23 +39,86 @@ class PlaybackSourceResolver {
   }) async {
     printINFO("Requested stream for id: $songId");
 
-    // 1. Audio Cache check
+    // Keep the cache handle ready, but prefer an explicit user download.
     final songsCacheBox = await SqliteStore.openBox('SongsCache');
-    final cachedFile = File('$_cacheDir/cachedSongs/$songId.mp3');
+    final cachedFile = File(
+      '$_cacheDir/cachedSongs/${cacheFileName(songId, providerTrack)}',
+    );
 
-    if (!offlineReplacementUrl && !generateNewUrl && songsCacheBox.containsKey(songId)) {
+    // 1. Song Downloads check
+    final songDownloadsBox = SqliteStore.box("SongDownloads");
+    if (!offlineReplacementUrl && songDownloadsBox.containsKey(songId)) {
+      final song = songDownloadsBox.get(songId);
+      final path = DownloadIntegrityService.pathFromRecord(song);
+      final isInternalPath = path?.contains(
+              "${Get.find<SettingsScreenController>().supportDirPath}/Music") ??
+          false;
+      final hasPermission =
+          isInternalPath || await PermissionService.getExtStoragePermission();
+
+      // Missing permission is not evidence that the user's download is
+      // corrupt. Keep both the record and file intact and temporarily fall
+      // back to an online source.
+      if (!hasPermission) {
+        printINFO(
+            'Download permission unavailable for $songId; using fallback');
+      } else if (!await DownloadIntegrityService.isValidRecord(song)) {
+        // A failed read can also be caused by a transient mount or filesystem
+        // error. Cleanup must be an explicit library operation; playback never
+        // deletes the record or the user's audio automatically.
+        printINFO('Downloaded file unavailable for $songId; using fallback');
+      } else {
+        final streamInfoJson = song["streamInfo"];
+        Audio? audio;
+        if (streamInfoJson is List &&
+            streamInfoJson.length > 1 &&
+            streamInfoJson[1] is Map) {
+          final localStream = Map<dynamic, dynamic>.from(streamInfoJson[1]);
+          localStream['url'] = File(path!).uri.toString();
+          audio = Audio.fromJson(localStream);
+        } else {
+          audio = Audio(
+            itag: 140,
+            audioCodec: Codec.mp4a,
+            bitrate: 0,
+            duration: 0,
+            loudnessDb: 0,
+            url: File(path!).uri.toString(),
+            size: 0,
+          );
+        }
+
+        return HMStreamingData(
+          playable: true,
+          statusMSG: "OK",
+          highQualityAudio: audio,
+          lowQualityAudio: audio,
+        );
+      }
+    }
+
+    // 2. Audio Cache check. App-managed cache can safely be repaired without
+    // touching an explicit user download.
+    if (!offlineReplacementUrl &&
+        !generateNewUrl &&
+        songsCacheBox.containsKey(songId)) {
       if (!await DownloadIntegrityService.isPlausibleAudioFile(cachedFile)) {
         await songsCacheBox.delete(songId);
         if (await cachedFile.exists()) await cachedFile.delete();
       } else {
         printINFO("Resolved song from cache box ($songId)");
-        final streamInfo = songsCacheBox.get(songId)["streamInfo"];
-        Audio? cacheAudioPlaceholder;
-        if (streamInfo != null && streamInfo.isNotEmpty) {
-          streamInfo[1]['url'] = cachedFile.uri.toString();
-          cacheAudioPlaceholder = Audio.fromJson(streamInfo[1]);
+        final cachedRecord = songsCacheBox.get(songId);
+        final rawStreamInfo =
+            cachedRecord is Map ? cachedRecord["streamInfo"] : null;
+        Audio cacheAudio;
+        if (rawStreamInfo is List &&
+            rawStreamInfo.length > 1 &&
+            rawStreamInfo[1] is Map) {
+          final streamJson = Map<dynamic, dynamic>.from(rawStreamInfo[1]);
+          streamJson['url'] = cachedFile.uri.toString();
+          cacheAudio = Audio.fromJson(streamJson);
         } else {
-          cacheAudioPlaceholder = Audio(
+          cacheAudio = Audio(
             audioCodec: Codec.mp4a,
             bitrate: 0,
             loudnessDb: 0,
@@ -69,61 +132,10 @@ class PlaybackSourceResolver {
         return HMStreamingData(
           playable: true,
           statusMSG: "OK",
-          lowQualityAudio: cacheAudioPlaceholder,
-          highQualityAudio: cacheAudioPlaceholder,
+          lowQualityAudio: cacheAudio,
+          highQualityAudio: cacheAudio,
         );
       }
-    }
-
-    // 2. Song Downloads check
-    final songDownloadsBox = SqliteStore.box("SongDownloads");
-    if (!offlineReplacementUrl && songDownloadsBox.containsKey(songId)) {
-      final song = songDownloadsBox.get(songId);
-      final path = DownloadIntegrityService.pathFromRecord(song);
-      final isInternalPath = path?.contains(
-              "${Get.find<SettingsScreenController>().supportDirPath}/Music") ??
-          false;
-      final hasPermission =
-          isInternalPath || await PermissionService.getExtStoragePermission();
-
-      if (!hasPermission ||
-          !await DownloadIntegrityService.isValidRecord(song)) {
-        await songDownloadsBox.delete(songId);
-        if (path != null) {
-          final invalidFile = File(path);
-          if (await invalidFile.exists()) await invalidFile.delete();
-        }
-        return resolveStreamData(
-          songId,
-          providerTrack: providerTrack,
-          offlineReplacementUrl: true,
-        );
-      }
-
-      final streamInfoJson = song["streamInfo"];
-      Audio? audio;
-      if (streamInfoJson != null && streamInfoJson.isNotEmpty) {
-        final localStream = Map<dynamic, dynamic>.from(streamInfoJson[1]);
-        localStream['url'] = File(path!).uri.toString();
-        audio = Audio.fromJson(localStream);
-      } else {
-        audio = Audio(
-          itag: 140,
-          audioCodec: Codec.mp4a,
-          bitrate: 0,
-          duration: 0,
-          loudnessDb: 0,
-          url: File(path!).uri.toString(),
-          size: 0,
-        );
-      }
-
-      return HMStreamingData(
-        playable: true,
-        statusMSG: "OK",
-        highQualityAudio: audio,
-        lowQualityAudio: audio,
-      );
     }
 
     // 3. Online Provider Resolution
@@ -131,8 +143,8 @@ class PlaybackSourceResolver {
         SqliteStore.box('AppPrefs').get('streamingQuality') ?? 1;
     HMStreamingData? streamInfo;
 
-    final item = providerTrack ??
-        MediaItem(id: songId, title: songId, extras: const {});
+    final item =
+        providerTrack ?? MediaItem(id: songId, title: songId, extras: const {});
     try {
       if (generateNewUrl) {
         await _catalog.invalidatePlayback(item);
@@ -165,4 +177,21 @@ class PlaybackSourceResolver {
         headers: source.headers,
         mimeType: source.mimeType,
       );
+
+  static String cacheFileName(String songId, MediaItem? item) {
+    String safe(String value) {
+      final normalized = value.replaceAll(RegExp(r'[^a-zA-Z0-9_.-]'), '_');
+      return normalized.isEmpty ? 'unknown' : normalized;
+    }
+
+    final providerId = item?.extras?['providerId']?.toString();
+    final profileId = item?.extras?['profileId']?.toString();
+    if (providerId == null ||
+        providerId.isEmpty ||
+        profileId == null ||
+        profileId.isEmpty) {
+      return '${safe(songId)}.mp3';
+    }
+    return '${safe(providerId)}__${safe(profileId)}__${safe(songId)}.mp3';
+  }
 }

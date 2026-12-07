@@ -32,8 +32,7 @@ class MusicServices {
     String? clientName,
   }) : _request = request {
     final date = DateTime.now();
-    _context['context']['client']['clientName'] =
-        clientName ?? 'WEB_REMIX';
+    _context['context']['client']['clientName'] = clientName ?? 'WEB_REMIX';
     _context['context']['client']['clientVersion'] =
         '1.${date.year}${date.month.toString().padLeft(2, '0')}${date.day.toString().padLeft(2, '0')}.01.00';
     _context['context']['client']['hl'] = languageCode;
@@ -93,7 +92,15 @@ class MusicServices {
       // automatic retry from every client amplifies that outage. UI retries
       // remain explicit and provider-level caches serve successful responses.
       if (error is NetworkError) rethrow;
-      throw NetworkError(message: '$error');
+      if (error is DioException) {
+        throw NetworkError(
+          statusCode: error.response?.statusCode,
+          responseData: error.response?.data,
+          message: error.message ?? '$error',
+          cause: error,
+        );
+      }
+      throw NetworkError(message: '$error', cause: error);
     }
   }
 
@@ -266,14 +273,16 @@ class NetworkError implements Exception {
     this.statusCode,
     this.responseData,
     this.message = "Network Error !",
+    this.cause,
   });
 
   final int? statusCode;
   final dynamic responseData;
   final String message;
+  final Object? cause;
 
   @override
   String toString() {
-    return 'NetworkError(statusCode: $statusCode, message: $message, responseData: $responseData)';
+    return 'NetworkError(statusCode: $statusCode, message: $message, responseData: $responseData, cause: $cause)';
   }
 }

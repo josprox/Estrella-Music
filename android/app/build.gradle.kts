@@ -1,5 +1,8 @@
+@file:Suppress("DEPRECATION")
+
 import java.util.Properties
 import java.io.FileInputStream
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -20,14 +23,19 @@ android {
     compileSdk = 37
     ndkVersion = "28.2.13676358"
 
+    // Flutter 3.50.0 registers flutter_assets as an Android assets source.
+    // AGP's default pattern filters every dotfile from that source, including
+    // the repository-root ./.env declared in pubspec.yaml. Keep the other
+    // standard exclusions but allow explicitly declared dotfile assets.
+    // Upstream regression: https://github.com/flutter/flutter/issues/196444
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
+    }
+
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
     defaultConfig {
@@ -73,6 +81,12 @@ android {
         }
     }
 
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
 }
 
 flutter {

@@ -1,5 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/generated/l10n.dart';
 
@@ -118,18 +118,17 @@ class LegacyMusicMigrationDialogController extends GetxController {
     errorMessage.value = '';
     try {
       final result = await FilePicker.pickFiles(
-        allowMultiple: false,
         type: FileType.custom,
         allowedExtensions: const ['db', 'backup'],
         dialogTitle: S.current.migration_select_file_dialog,
       );
 
-      if (result == null || result.files.single.path == null) {
+      if (result.isEmpty || result.single.path == null) {
         return;
       }
 
       summary.value =
-          await _migrationService.importFromPath(result.files.single.path!);
+          await _migrationService.importFromPath(result.single.path!);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           snackbar(
