@@ -42,14 +42,19 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 set(NATIVE_ASSETS_WINDOWS_DIR "${PROJECT_BUILD_DIR}/native_assets/windows")
 foreach(NATIVE_ASSET_NAME IN ITEMS sqlite3.dll cnativeapi.dll)
   set(NATIVE_ASSET_PATH "${NATIVE_ASSETS_WINDOWS_DIR}/${NATIVE_ASSET_NAME}")
-  if(EXISTS "${NATIVE_ASSET_PATH}")
-    add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${NATIVE_ASSET_PATH}" "$<TARGET_FILE_DIR:${BINARY_NAME}>"
-      VERBATIM)
-    install(FILES "${NATIVE_ASSET_PATH}"
-      DESTINATION "${CMAKE_INSTALL_PREFIX}" COMPONENT Runtime)
-  endif()
+  # Native assets are produced by flutter_assemble, after CMake configures
+  # this file. A configure-time EXISTS check skips the copy on clean builds.
+  add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "${NATIVE_ASSET_PATH}" "$<TARGET_FILE_DIR:${BINARY_NAME}>"
+    VERBATIM)
+  install(CODE
+    "if(EXISTS \"${NATIVE_ASSET_PATH}\")\n"
+    "  file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}\" TYPE FILE FILES \"${NATIVE_ASSET_PATH}\")\n"
+    "else()\n"
+    "  message(FATAL_ERROR \"Missing required Windows native asset: ${NATIVE_ASSET_PATH}\")\n"
+    "endif()"
+    COMPONENT Runtime)
 endforeach()
 
 # Run the Flutter tool portions of the build. This must not be removed.
