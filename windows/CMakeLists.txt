@@ -106,6 +106,19 @@ if(PLUGIN_BUNDLED_LIBRARIES)
     COMPONENT Runtime)
 endif()
 
+# Install Dart native assets produced by flutter_assemble (sqlite3 3.x).
+file(TO_CMAKE_PATH "${PROJECT_BUILD_DIR}/native_assets/windows" NATIVE_ASSETS_WINDOWS_DIR)
+foreach(NATIVE_ASSET_NAME IN ITEMS sqlite3.dll cnativeapi.dll)
+  set(NATIVE_ASSET_PATH "${NATIVE_ASSETS_WINDOWS_DIR}/${NATIVE_ASSET_NAME}")
+  install(CODE "
+    if(EXISTS \"${NATIVE_ASSET_PATH}\")
+      file(INSTALL DESTINATION \"${INSTALL_BUNDLE_LIB_DIR}\" TYPE FILE FILES \"${NATIVE_ASSET_PATH}\")
+    else()
+      message(FATAL_ERROR \"Missing required Windows native asset: ${NATIVE_ASSET_PATH}\")
+    endif()
+  " COMPONENT Runtime)
+endforeach()
+
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.
 set(FLUTTER_ASSET_DIR_NAME "flutter_assets")

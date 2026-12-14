@@ -39,7 +39,7 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 # sqlite3 3.x builds its Windows binary as a Dart native asset. Flutter
 # generates it in build/native_assets but does not copy it beside the runner,
 # so SqliteStore would fail during startup before Flutter can render a screen.
-set(NATIVE_ASSETS_WINDOWS_DIR "${PROJECT_BUILD_DIR}/native_assets/windows")
+file(TO_CMAKE_PATH "${PROJECT_BUILD_DIR}/native_assets/windows" NATIVE_ASSETS_WINDOWS_DIR)
 foreach(NATIVE_ASSET_NAME IN ITEMS sqlite3.dll cnativeapi.dll)
   set(NATIVE_ASSET_PATH "${NATIVE_ASSETS_WINDOWS_DIR}/${NATIVE_ASSET_NAME}")
   # Native assets are produced by flutter_assemble, after CMake configures
@@ -48,13 +48,6 @@ foreach(NATIVE_ASSET_NAME IN ITEMS sqlite3.dll cnativeapi.dll)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
       "${NATIVE_ASSET_PATH}" "$<TARGET_FILE_DIR:${BINARY_NAME}>"
     VERBATIM)
-  install(CODE
-    "if(EXISTS \"${NATIVE_ASSET_PATH}\")\n"
-    "  file(INSTALL DESTINATION \"${CMAKE_INSTALL_PREFIX}\" TYPE FILE FILES \"${NATIVE_ASSET_PATH}\")\n"
-    "else()\n"
-    "  message(FATAL_ERROR \"Missing required Windows native asset: ${NATIVE_ASSET_PATH}\")\n"
-    "endif()"
-    COMPONENT Runtime)
 endforeach()
 
 # Run the Flutter tool portions of the build. This must not be removed.
