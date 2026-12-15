@@ -277,7 +277,6 @@ class LibrarySongsController extends GetxController {
         context: Get.context!,
         builder: (context) => AddToPlaylist(selectedSongs()),
       ).whenComplete(() {
-        Get.delete<AddToPlaylistController>();
         sortWidgetController?.setActiveMode(OperationMode.none);
         cancelAdditionalOperation();
       });

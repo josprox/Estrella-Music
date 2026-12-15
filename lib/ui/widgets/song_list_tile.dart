@@ -52,7 +52,7 @@ class SongListTile extends StatelessWidget with RemoveSongFromPlaylistMixin {
             onPressed: (_) => showDialog(
               context: context,
               builder: (_) => AddToPlaylist([song]),
-            ).whenComplete(() => Get.delete<AddToPlaylistController>()),
+            ),
             backgroundColor: cs.primaryContainer,
             foregroundColor: cs.onPrimaryContainer,
             icon: Icons.playlist_add_rounded,

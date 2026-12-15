@@ -254,9 +254,6 @@ mixin ProcessLink {
           context: Get.context!,
           builder: (_) => AddToPlaylist([song]),
         );
-        if (Get.isRegistered<AddToPlaylistController>()) {
-          Get.delete<AddToPlaylistController>();
-        }
         return;
       case null:
         return;

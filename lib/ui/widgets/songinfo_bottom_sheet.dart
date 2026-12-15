@@ -176,13 +176,7 @@ class SongInfoBottomSheet extends StatelessWidget {
                 visualDensity: const VisualDensity(vertical: -1),
                 leading: const Icon(Icons.playlist_add),
                 title: Text(S.current.addToPlaylist),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showDialog(
-                    context: context,
-                    builder: (context) => AddToPlaylist([song]),
-                  ).whenComplete(() => Get.delete<AddToPlaylistController>());
-                },
+                onTap: () => AddToPlaylist.fromSongMenu(context, song),
               ),
               (calledFromPlayer || calledFromQueue)
                   ? const SizedBox.shrink()

@@ -91,7 +91,6 @@ mixin AdditionalOpeartionMixin on PlaylistAlbumScreenControllerBase {
         context: Get.context!,
         builder: (context) => AddToPlaylist(selectedSongs()),
       ).whenComplete(() {
-        Get.delete<AddToPlaylistController>();
         sortWidgetController?.setActiveMode(OperationMode.none);
         cancelAdditionalOperation();
       });
