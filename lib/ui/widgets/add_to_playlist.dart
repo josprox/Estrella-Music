@@ -94,37 +94,53 @@ class AddToPlaylist extends StatelessWidget {
                     ),
                   );
                 }
+                if (addToPlaylistController.additionInProgress.value) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (addToPlaylistController.failed.value) {
+                  return Center(
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.refresh),
+                      label: Text(S.current.errorOccuredAlert),
+                      onPressed: () =>
+                          addToPlaylistController.failed.value = false,
+                    ),
+                  );
+                }
                 return ListView.separated(
                   itemCount: addToPlaylistController.playlists.length,
                   physics: const BouncingScrollPhysics(),
                   separatorBuilder: (context, index) =>
                       const SizedBox(height: 8),
-                  itemBuilder: (context, index) {
+                  itemBuilder: (_, index) {
                     final playlist = addToPlaylistController.playlists[index];
                     final isCloud = playlist.isCloudPlaylist;
 
                     return InkWell(
-                      onTap: () {
-                        addToPlaylistController
-                            .addSongsToPlaylist(
-                                songItems, playlist.playlistId, context)
-                            .then((value) {
-                          if (!context.mounted) return;
-                          if (value) {
-                            ScaffoldMessenger.of(context).showSnackBar(snackbar(
-                                context, S.current.songAddedToPlaylistAlert,
-                                size: SanckBarSize.MEDIUM));
-                            Navigator.of(context).pop();
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(snackbar(
-                                context, S.current.songAlreadyExists,
-                                size: SanckBarSize.MEDIUM));
-                            Navigator.of(context).pop();
-                          }
-                        });
+                      onTap: () async {
+                        if (addToPlaylistController.additionInProgress.value) {
+                          return;
+                        }
+                        final added = await addToPlaylistController
+                            .addSongsToPlaylist(songItems, playlist.playlistId);
+                        if (!context.mounted ||
+                            addToPlaylistController.failed.value) {
+                          return;
+                        }
+                        if (ModalRoute.of(context)?.isCurrent != true) return;
+                        final messenger = ScaffoldMessenger.of(context);
+                        final message = snackbar(
+                          context,
+                          added
+                              ? S.current.songAddedToPlaylistAlert
+                              : S.current.songAlreadyExists,
+                          size: SanckBarSize.MEDIUM,
+                        );
+                        Navigator.of(context).pop();
+                        messenger.showSnackBar(message);
                       },
                       borderRadius: BorderRadius.circular(12),
-                      child: Container(
+                      child: Ink(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 10),
                         decoration: BoxDecoration(
@@ -248,28 +264,42 @@ class AddToPlaylistController extends GetxController {
     playlists.value = localPlaylists;
   }
 
+  final failed = false.obs;
+
   Future<bool> addSongsToPlaylist(
-      List<MediaItem> songs, String playlistId, BuildContext context) async {
+      List<MediaItem> songs, String playlistId) async {
     additionInProgress.value = true;
-    final syncService = Get.find<SyncService>();
-    await syncService.performLocalMutation(() async {
-      final plstBox = await SqliteStore.openBox(sanitizeBoxName(playlistId));
-      final playlistSongIds = plstBox.values.map((item) => item['videoId']);
-      for (MediaItem element in songs) {
-        if (!playlistSongIds.contains(element.id)) {
-          final track = MediaItemBuilder.toJson(element);
-          final position = await plstBox.add(track);
+    failed.value = false;
+    try {
+      final syncService = Get.find<SyncService>();
+      return await syncService.performLocalMutation(() async {
+        final box = await SqliteStore.openBox(sanitizeBoxName(playlistId));
+        final ids = box.values
+            .whereType<Map>()
+            .map((item) => item['videoId']?.toString())
+            .toSet();
+        var added = false;
+        for (final song in songs) {
+          if (!ids.add(song.id)) continue;
+          final track = MediaItemBuilder.toJson(song);
+          final position = await box.add(track);
           await syncService.recordPlaylistTrackChange(
             playlistId,
-            element.id,
+            song.id,
             deleted: false,
             track: track,
             position: position,
           );
+          added = true;
         }
-      }
-    });
-    additionInProgress.value = false;
-    return true;
+        return added;
+      });
+    } catch (error, stack) {
+      printERROR('Error adding songs to playlist: $error\n$stack');
+      failed.value = true;
+      return false;
+    } finally {
+      additionInProgress.value = false;
+    }
   }
 }

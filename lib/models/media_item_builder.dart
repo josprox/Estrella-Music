@@ -26,8 +26,8 @@ class MediaItemBuilder {
             : toDuration(json['length']),
         album: album != null ? album['name'] : null,
         artist: artistName,
-        artUri: Uri.parse(
-            Thumbnail(Thumbnail.bestUrl(json["thumbnails"])).high),
+        artUri:
+            Uri.parse(Thumbnail(Thumbnail.bestUrl(json["thumbnails"])).high),
         extras: {
           'url': json['url'] ?? url,
           'providerId': json['providerId'],
@@ -73,15 +73,20 @@ class MediaItemBuilder {
         'providerId': mediaItem.extras?['providerId'],
         'profileId': mediaItem.extras?['profileId'],
         'sourceId': mediaItem.extras?['sourceId'] ?? mediaItem.id,
-        'album': mediaItem.extras!['album'],
-        'artists': mediaItem.extras!['artists'],
-        'length': mediaItem.extras!['length'],
+        'album': mediaItem.extras?['album'],
+        'artists': mediaItem.extras?['artists'] ??
+            (mediaItem.artist == null
+                ? null
+                : [
+                    {'name': mediaItem.artist}
+                  ]),
+        'length': mediaItem.extras?['length'],
         'duration': mediaItem.duration?.inSeconds,
-        'date': mediaItem.extras!['date'],
+        'date': mediaItem.extras?['date'],
         'thumbnails': [
-          {'url': mediaItem.artUri.toString()}
+          {'url': mediaItem.artUri?.toString() ?? ''}
         ],
-        'url': mediaItem.extras!['url'],
+        'url': mediaItem.extras?['url'],
         'trackDetails': mediaItem.extras?['trackDetails'],
         'year': mediaItem.extras?['year'],
         'podcastId': mediaItem.extras?['podcastId'],
