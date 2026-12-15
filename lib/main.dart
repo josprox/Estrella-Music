@@ -10,6 +10,8 @@ import 'package:get/get.dart';
 import 'package:estrella_music/services/storage/sqlite_store.dart';
 import 'package:estrella_music/services/config/runtime_environment.dart';
 import 'package:estrella_music/ui/widgets/liquid_bottom_navigation_bar.dart';
+import 'package:estrella_music/ui/widgets/desktop_title_bar.dart';
+import 'package:window_manager/legacy.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:dynamic_color/dynamic_color.dart';
 
@@ -57,6 +59,27 @@ import 'package:estrella_music/services/backup/background_backup_handler.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (GetPlatform.isDesktop) {
+    // ignore: deprecated_member_use
+    await windowManager.ensureInitialized();
+    // ignore: deprecated_member_use
+    const windowOptions = WindowOptions(
+      size: Size(1240, 800),
+      minimumSize: Size(860, 600),
+      center: true,
+      backgroundColor: Colors.transparent,
+      skipTaskbar: false,
+      titleBarStyle: TitleBarStyle.hidden,
+      windowButtonVisibility: false,
+    );
+    // ignore: deprecated_member_use
+    windowManager.waitUntilReadyToShow(windowOptions, () async {
+      // ignore: deprecated_member_use
+      await windowManager.show();
+      // ignore: deprecated_member_use
+      await windowManager.focus();
+    });
+  }
   // `./.env` is the only runtime configuration source on every platform.
   // It remains optional so a missing asset cannot prevent the first frame.
   await RuntimeEnvironment.load();
@@ -273,7 +296,14 @@ class MyApp extends StatelessWidget {
                       child: AnimatedTheme(
                           duration: const Duration(milliseconds: 700),
                           data: controller.themedata.value!,
-                          child: child!),
+                          child: GetPlatform.isDesktop
+                              ? Column(
+                                  children: [
+                                    const DesktopTitleBar(),
+                                    Expanded(child: child!),
+                                  ],
+                                )
+                              : child!),
                     ),
                   ),
                   GestureDetector(

@@ -1641,8 +1641,26 @@ MediaItem? parseMultiRowEpisode(Map<String, dynamic> data,
   if (title == null || videoId == null) return null;
 
   final sections = splitBySeparator(nav(data, ['subtitle', 'runs']));
-  final podcastId = podcast?['id'];
-  final podcastTitle = podcast?['title'];
+  final subtitlePodcast = extractPodcastMetadata(sections);
+  final secondTitleRun = nav(data, ['secondTitle', 'runs', 0]);
+  final secondTitleText = secondTitleRun is Map
+      ? secondTitleRun['text']?.toString().trim()
+      : null;
+  final secondTitleId = secondTitleRun is Map
+      ? nav(secondTitleRun, navigation_browse_id)?.toString()
+      : null;
+
+  final podcastId =
+      podcast?['id'] ?? subtitlePodcast['podcastId'] ?? secondTitleId;
+  final podcastTitle = podcast?['title'] ??
+      subtitlePodcast['podcastTitle'] ??
+      (secondTitleText != null && secondTitleText.isNotEmpty
+          ? secondTitleText
+          : null);
+  final publishDate = subtitlePodcast['publishDate'] ??
+      (sections.isNotEmpty && sections.first.isNotEmpty
+          ? sections.first[0]['text']?.toString()
+          : null);
 
   return MediaItemBuilder.fromJson({
     'title': title,
@@ -1662,9 +1680,7 @@ MediaItem? parseMultiRowEpisode(Map<String, dynamic> data,
     'resultType': 'episode',
     'podcastId': podcastId,
     'podcastTitle': podcastTitle,
-    'publishDate': sections.isNotEmpty && sections.first.isNotEmpty
-        ? sections.first[0]['text']
-        : null,
+    'publishDate': publishDate,
     'length': extractDurationText(sections),
   });
 }

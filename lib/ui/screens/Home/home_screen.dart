@@ -6,7 +6,6 @@ import 'package:estrella_music/ui/screens/Search/search_screen.dart';
 import 'package:estrella_music/ui/widgets/home_profile_card.dart';
 import '/ui/widgets/animated_screen_transition.dart';
 
-import 'package:estrella_music/ui/widgets/side_nav_bar.dart';
 import 'package:estrella_music/ui/screens/Library/library.dart';
 
 import 'package:estrella_music/ui/screens/Settings/settings_screen_controller.dart';
@@ -14,7 +13,6 @@ import 'package:estrella_music/ui/player/player_controller.dart';
 import '/ui/widgets/create_playlist_dialog.dart';
 import 'package:estrella_music/ui/navigator.dart';
 import 'package:estrella_music/ui/widgets/content_list_widget.dart';
-import 'package:estrella_music/ui/widgets/quickpickswidget.dart';
 import 'package:estrella_music/ui/widgets/shimmer_widgets/home_shimmer.dart';
 import 'home_screen_controller.dart';
 import 'package:estrella_music/ui/screens/Settings/settings_screen.dart';
@@ -25,6 +23,8 @@ import '/ui/theme/app_spacing.dart';
 import 'package:estrella_music/ui/theme/app_layout.dart';
 import 'package:estrella_music/ui/widgets/home_custom_sections.dart';
 import 'package:estrella_music/ui/widgets/suggested_playlist_carousel.dart';
+import 'package:estrella_music/services/stats/wrapped_stats_service.dart';
+import 'package:estrella_music/ui/screens/Wrapped/wrapped_screen.dart';
 import 'package:estrella_music/generated/l10n.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -76,26 +76,16 @@ class HomeScreen extends StatelessWidget {
             : const SizedBox.shrink(),
       ),
       body: Obx(
-        () => Row(
-          children: [
-            settingsScreenController.isBottomNavBarEnabled.isFalse &&
-                    AppLayout.isExpanded(context)
-                ? const SideNavBar()
-                : const SizedBox(width: 0),
-            Expanded(
-              child: Obx(() => AnimatedScreenTransition(
-                    enabled: settingsScreenController
-                        .isTransitionAnimationDisabled.isFalse,
-                    resverse: homeScreenController.reverseAnimationtransiton,
-                    horizontalTransition:
-                        settingsScreenController.isBottomNavBarEnabled.isTrue,
-                    child: Center(
-                      key: ValueKey<int>(homeScreenController.tabIndex.value),
-                      child: const Body(),
-                    ),
-                  )),
-            ),
-          ],
+        () => AnimatedScreenTransition(
+          enabled: settingsScreenController
+              .isTransitionAnimationDisabled.isFalse,
+          resverse: homeScreenController.reverseAnimationtransiton,
+          horizontalTransition:
+              settingsScreenController.isBottomNavBarEnabled.isTrue,
+          child: Center(
+            key: ValueKey<int>(homeScreenController.tabIndex.value),
+            child: const Body(),
+          ),
         ),
       ),
     );
@@ -112,8 +102,10 @@ class Body extends StatelessWidget {
     final homeScreenController = Get.find<HomeScreenController>();
     final settingsScreenController = Get.find<SettingsScreenController>();
 
-    final leftPadding =
-        settingsScreenController.isBottomNavBarEnabled.isTrue ? 20.0 : 8.0;
+    final leftPadding = settingsScreenController.isBottomNavBarEnabled.isTrue
+        ? 20.0
+        : (AppLayout.isExpanded(context) ? 16.0 : 8.0);
+    final isDesktopLayout = AppLayout.isExpanded(context);
 
     if (homeScreenController.tabIndex.value == 0) {
       return Padding(
@@ -139,20 +131,30 @@ class Body extends StatelessWidget {
                         final items = homeScreenController
                                 .isContentFetched.value
                             ? [
-                                const HomeProfileCard(),
-                                Obx(() => SuggestedPlaylistCarousel(
-                                    content:
-                                        homeScreenController.quickPicks.value)),
-                                Obx(() => homeScreenController
-                                        .mostListened.isEmpty
-                                    ? const SizedBox.shrink()
-                                    : MostListenedWidget(
-                                        content:
-                                            homeScreenController.mostListened)),
+                                if (isDesktopLayout)
+                                  _DesktopHeroSection(
+                                    homeScreenController: homeScreenController,
+                                  )
+                                else ...[
+                                  const _MobileHeroCarousel(),
+                                  Obx(() => SuggestedPlaylistCarousel(
+                                      content:
+                                          homeScreenController.quickPicks.value)),
+                                  Obx(() => homeScreenController
+                                          .mostListened.isEmpty
+                                      ? const SizedBox.shrink()
+                                      : MostListenedWidget(
+                                          content: homeScreenController
+                                              .mostListened)),
+                                ],
+                                if (isDesktopLayout)
+                                  Obx(() => SuggestedPlaylistCarousel(
+                                      content: homeScreenController
+                                          .quickPicks.value)),
                                 Obx(() =>
                                     homeScreenController.randomMusic.value !=
                                             null
-                                        ? QuickPicksWidget(
+                                        ? SuggestedPlaylistCarousel(
                                             content: homeScreenController
                                                 .randomMusic.value!)
                                         : const SizedBox.shrink()),
@@ -183,7 +185,7 @@ class Body extends StatelessWidget {
                                 Obx(() => homeScreenController
                                             .similarRecommendations.value !=
                                         null
-                                    ? QuickPicksWidget(
+                                    ? SuggestedPlaylistCarousel(
                                         content: homeScreenController
                                             .similarRecommendations.value!)
                                     : const SizedBox.shrink()),
@@ -191,7 +193,7 @@ class Body extends StatelessWidget {
                                 Obx(() => homeScreenController
                                             .communityPlaylists.value !=
                                         null
-                                    ? QuickPicksWidget(
+                                    ? SuggestedPlaylistCarousel(
                                         content: homeScreenController
                                             .communityPlaylists.value!)
                                     : const SizedBox.shrink()),
@@ -211,61 +213,76 @@ class Body extends StatelessWidget {
                               parent: BouncingScrollPhysics(),
                             ),
                             slivers: [
-                              SliverAppBar(
-                                floating: true,
-                                surfaceTintColor:
-                                    Theme.of(context).colorScheme.surface,
-                                backgroundColor:
-                                    Theme.of(context).colorScheme.surface,
-                                title: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      S.current
-                                          .home, // Can use exploreDiscover if available in localized strings
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(
-                                            fontSize: 34,
-                                            fontWeight: FontWeight.bold,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .onSurface,
-                                          ),
-                                    ),
-                                    const Spacer(),
-                                    IconButton(
-                                      icon: const Icon(Icons.group_add_rounded,
-                                          size: 30),
-                                      tooltip: S.current.friends,
-                                      onPressed: () {
-                                        Get.to(
-                                          () => const FriendsManagementScreen(),
-                                          id: ScreenNavigationSetup.id,
-                                          transition: Transition.rightToLeft,
-                                        );
-                                      },
-                                    ),
-                                    IconButton(
-                                      icon: const Icon(Icons.settings_outlined,
-                                          size: 30),
-                                      onPressed: () {
-                                        Get.to(
-                                          () => const SettingsScreen(
-                                              isBottomNavActive: false),
-                                          id: ScreenNavigationSetup.id,
-                                          transition: Transition.rightToLeft,
-                                        );
-                                      },
-                                    ),
-                                  ],
+                              if (isDesktopLayout)
+                                SliverToBoxAdapter(
+                                  child: _DesktopHomeHeader(
+                                    onRefresh:
+                                        homeScreenController.refreshContent,
+                                  ),
+                                )
+                              else
+                                SliverAppBar(
+                                  floating: true,
+                                  surfaceTintColor:
+                                      Theme.of(context).colorScheme.surface,
+                                  backgroundColor:
+                                      Theme.of(context).colorScheme.surface,
+                                  title: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        S.current
+                                            .home, // Can use exploreDiscover if available in localized strings
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .headlineMedium
+                                            ?.copyWith(
+                                              fontSize: 34,
+                                              fontWeight: FontWeight.bold,
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .onSurface,
+                                            ),
+                                      ),
+                                      const Spacer(),
+                                      IconButton(
+                                        icon: const Icon(
+                                            Icons.group_add_rounded,
+                                            size: 30),
+                                        tooltip: S.current.friends,
+                                        onPressed: () {
+                                          Get.to(
+                                            () =>
+                                                const FriendsManagementScreen(),
+                                            id: ScreenNavigationSetup.id,
+                                            transition: Transition.rightToLeft,
+                                          );
+                                        },
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                            Icons.settings_outlined,
+                                            size: 30),
+                                        onPressed: () {
+                                          Get.to(
+                                            () => const SettingsScreen(
+                                                isBottomNavActive: false),
+                                            id: ScreenNavigationSetup.id,
+                                            transition: Transition.rightToLeft,
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
                               SliverPadding(
-                                padding:
-                                    const EdgeInsets.only(bottom: 200, top: 15),
+                                padding: EdgeInsets.only(
+                                  left: isDesktopLayout ? 8 : 0,
+                                  right: isDesktopLayout ? 16 : 0,
+                                  bottom: isDesktopLayout ? 36 : 200,
+                                  top: isDesktopLayout ? 8 : 15,
+                                ),
                                 sliver: SliverList(
                                   delegate: SliverChildBuilderDelegate(
                                     (_, i) => items[i],
@@ -311,11 +328,11 @@ class Body extends StatelessWidget {
       dynamic list, HomeScreenController homeScreenController) {
     return list
         .map((content) {
+          if (content.runtimeType == QuickPicks) {
+            return SuggestedPlaylistCarousel(content: content);
+          }
           final sc = ScrollController();
           homeScreenController.contentScrollControllers.add(sc);
-          if (content.runtimeType == QuickPicks) {
-            return QuickPicksWidget(content: content, scrollController: sc);
-          }
           return ContentListWidget(content: content, scrollController: sc);
         })
         .whereType<Widget>()
@@ -358,6 +375,302 @@ class _NetworkError extends StatelessWidget {
           ),
         )
       ]),
+    );
+  }
+}
+
+class _DesktopHomeHeader extends StatelessWidget {
+  const _DesktopHomeHeader({required this.onRefresh});
+
+  final Future<void> Function() onRefresh;
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour >= 5 && hour < 12) return 'Buenos días';
+    if (hour >= 12 && hour < 19) return 'Buenas tardes';
+    return 'Buenas noches';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 18, 32, 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _greeting(),
+                  style: theme.textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.6,
+                    color: cs.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Descubre música, tus perfiles y recomendaciones',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          FilledButton.tonalIcon(
+            onPressed: onRefresh,
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: const Text('Actualizar'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileHeroCarousel extends StatefulWidget {
+  const _MobileHeroCarousel();
+
+  @override
+  State<_MobileHeroCarousel> createState() => _MobileHeroCarouselState();
+}
+
+class _MobileHeroCarouselState extends State<_MobileHeroCarousel> {
+  final PageController _pageController = PageController(viewportFraction: 0.93);
+  int _page = 0;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isWrapped = WrappedStatsService.isWrappedSeason();
+    if (!isWrapped) {
+      return const HomeProfileCard();
+    }
+
+    final cs = Theme.of(context).colorScheme;
+    final cards = <Widget>[
+      const Padding(
+        padding: EdgeInsets.only(right: 8),
+        child: HomeProfileCard(margin: EdgeInsets.zero),
+      ),
+      const Padding(
+        padding: EdgeInsets.only(left: 4),
+        child: _DecemberWrappedBanner(margin: EdgeInsets.zero),
+      ),
+    ];
+
+    return Column(
+      children: [
+        SizedBox(
+          height: 158,
+          child: PageView.builder(
+            controller: _pageController,
+            itemCount: cards.length,
+            onPageChanged: (i) => setState(() => _page = i),
+            itemBuilder: (_, i) => cards[i],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: List.generate(cards.length, (i) {
+            final active = i == _page;
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              margin: const EdgeInsets.symmetric(horizontal: 3),
+              width: active ? 18 : 6,
+              height: 6,
+              decoration: BoxDecoration(
+                color: active
+                    ? cs.primary
+                    : cs.onSurfaceVariant.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 6),
+      ],
+    );
+  }
+}
+
+class _DesktopHeroSection extends StatelessWidget {
+  const _DesktopHeroSection({required this.homeScreenController});
+
+  final HomeScreenController homeScreenController;
+
+  @override
+  Widget build(BuildContext context) {
+    final isWrapped = WrappedStatsService.isWrappedSeason();
+    return Obx(() {
+      final hasMostListened = homeScreenController.mostListened.isNotEmpty;
+      final cards = <Widget>[
+        const HomeProfileCard(margin: EdgeInsets.zero),
+        if (isWrapped) const _DecemberWrappedBanner(margin: EdgeInsets.zero),
+        if (hasMostListened)
+          MostListenedWidget(
+            content: homeScreenController.mostListened,
+            compactDesktopHero: true,
+          ),
+      ];
+
+      if (cards.length == 1) {
+        return const HomeProfileCard();
+      }
+
+      if (cards.length == 2) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 6, child: cards[0]),
+                const SizedBox(width: 16),
+                Expanded(flex: 5, child: cards[1]),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return SizedBox(
+        height: 172,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          physics: const BouncingScrollPhysics(),
+          itemCount: cards.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 16),
+          itemBuilder: (_, i) => SizedBox(
+            width: i == 0 ? 480 : 420,
+            child: cards[i],
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _DecemberWrappedBanner extends StatelessWidget {
+  const _DecemberWrappedBanner({this.margin});
+
+  final EdgeInsetsGeometry? margin;
+
+  @override
+  Widget build(BuildContext context) {
+    final year = DateTime.now().year;
+    return Padding(
+      padding: margin ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () {
+            Get.to(
+              () => const WrappedScreen(),
+              transition: Transition.fadeIn,
+            );
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFF5D3D24), Color(0xFF312014)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFFF6B28B).withValues(alpha: 0.45),
+                width: 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF4F3724).withValues(alpha: 0.3),
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF6B28B),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: Color(0xFF23140A),
+                    size: 26,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tu Wrapped $year está listo',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFFF5DDD0),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Revive tus canciones, artistas y momentos del año',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color:
+                              const Color(0xFFF5DDD0).withValues(alpha: 0.78),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFC9CD8D),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Ver Wrapped',
+                    style: TextStyle(
+                      color: Color(0xFF23140A),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

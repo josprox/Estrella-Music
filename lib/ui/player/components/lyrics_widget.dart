@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_lyric/flutter_lyric.dart';
 import 'package:get/get.dart';
@@ -5,6 +6,62 @@ import 'package:get/get.dart';
 import 'package:estrella_music/ui/widgets/loader.dart';
 import 'package:estrella_music/ui/player/player_controller.dart';
 import 'package:estrella_music/generated/l10n.dart';
+
+class _PlayerLyricProgressSource implements LyricProgressSource {
+  _PlayerLyricProgressSource(this._playerController) {
+    _anchorPosition = _playerController.progressBarStatus.value.current;
+    if (isAdvancing) _stopwatch.start();
+
+    _posWorker = ever(_playerController.progressBarStatus, (status) {
+      _anchorPosition = status.current;
+      _stopwatch.reset();
+      if (isAdvancing) _stopwatch.start();
+      if (!_changesController.isClosed) {
+        _changesController.add(null);
+      }
+    });
+
+    _stateWorker = ever(_playerController.buttonState, (state) {
+      if (state == PlayButtonState.playing) {
+        _anchorPosition = _playerController.progressBarStatus.value.current;
+        _stopwatch
+          ..reset()
+          ..start();
+      } else {
+        _anchorPosition = position;
+        _stopwatch.stop();
+      }
+      if (!_changesController.isClosed) {
+        _changesController.add(null);
+      }
+    });
+  }
+
+  final PlayerController _playerController;
+  final Stopwatch _stopwatch = Stopwatch();
+  final StreamController<void> _changesController =
+      StreamController<void>.broadcast();
+  late final Worker _posWorker;
+  late final Worker _stateWorker;
+  Duration _anchorPosition = Duration.zero;
+
+  @override
+  Duration get position =>
+      isAdvancing ? _anchorPosition + _stopwatch.elapsed : _anchorPosition;
+
+  @override
+  bool get isAdvancing =>
+      _playerController.buttonState.value == PlayButtonState.playing;
+
+  @override
+  Stream<void> get changes => _changesController.stream;
+
+  void dispose() {
+    _posWorker.dispose();
+    _stateWorker.dispose();
+    _changesController.close();
+  }
+}
 
 class LyricsWidget extends StatefulWidget {
   final EdgeInsetsGeometry padding;
@@ -16,18 +73,22 @@ class LyricsWidget extends StatefulWidget {
 }
 
 class _LyricsWidgetState extends State<LyricsWidget> {
-  final LyricController _lyricController = LyricController();
+  late final _PlayerLyricProgressSource _progressSource;
+  late final LyricController _lyricController;
   String? _lastSynced;
   String? _lastTranslation;
 
   @override
   void initState() {
     super.initState();
+    _progressSource = _PlayerLyricProgressSource(Get.find<PlayerController>());
+    _lyricController = LyricController(progressSource: _progressSource);
   }
 
   @override
   void dispose() {
     _lyricController.dispose();
+    _progressSource.dispose();
     super.dispose();
   }
 
@@ -73,29 +134,25 @@ class _LyricsWidgetState extends State<LyricsWidget> {
       if (showSynced) {
         _syncLyrics(
             synced, (showTranslation && tSynced.isNotEmpty) ? tSynced : null);
-        _lyricController
-            .setPosition(playerController.progressBarStatus.value.current);
 
         final align =
             currentAlign == LyricAlign.left ? TextAlign.left : TextAlign.center;
-        final lyricStyle = LyricPresets.aurora.copyWith(
+        final lyricStyle = LyricPresets.appleMusic.copyWith(
           textStyle: TextStyle(
-            color: colorScheme.onSurface.withValues(alpha: 0.40),
+            color: colorScheme.onSurface.withValues(alpha: 0.42),
             fontSize: 18 * currentScale,
             fontWeight: FontWeight.w600,
-            letterSpacing: 0.2,
+            letterSpacing: 0.1,
           ),
           activeTextStyle: TextStyle(
             color: colorScheme.onSurface,
-            fontSize: 25 * currentScale,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.2,
-            shadows: [
-              Shadow(
-                color: colorScheme.primary.withValues(alpha: 0.25),
-                blurRadius: 16,
-              ),
-            ],
+            fontSize: 24 * currentScale,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.1,
+          ),
+          highlight: LyricHighlight.solid(
+            colorScheme.primary,
+            tailFadeWidth: 18,
           ),
           translationTextStyle: TextStyle(
             color: colorScheme.onSurface.withValues(alpha: 0.5),

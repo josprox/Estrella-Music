@@ -26,7 +26,8 @@ class MediaItemBuilder {
             : toDuration(json['length']),
         album: album != null ? album['name'] : null,
         artist: artistName,
-        artUri: Uri.parse(Thumbnail(json["thumbnails"][0]['url']).high),
+        artUri: Uri.parse(
+            Thumbnail(Thumbnail.bestUrl(json["thumbnails"])).high),
         extras: {
           'url': json['url'] ?? url,
           'providerId': json['providerId'],

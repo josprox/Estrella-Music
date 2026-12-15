@@ -7,6 +7,10 @@ import 'library_controller.dart';
 import 'package:estrella_music/ui/widgets/content_list_widget_item.dart';
 import 'package:estrella_music/ui/widgets/list_widget.dart';
 import 'package:estrella_music/ui/widgets/sort_widget.dart';
+import 'package:audio_service/audio_service.dart';
+import 'package:estrella_music/models/playling_from.dart';
+import 'package:estrella_music/ui/player/player_controller.dart';
+import 'package:estrella_music/ui/theme/app_layout.dart';
 import 'package:estrella_music/generated/l10n.dart';
 
 class SongsLibraryWidget extends StatelessWidget {
@@ -33,18 +37,81 @@ class SongsLibraryWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = context.isLandscape ? 30.0 : 70.0;
+    final isDesktopLayout = AppLayout.isExpanded(context);
+    final topPadding = isDesktopLayout ? 18.0 : (context.isLandscape ? 30.0 : 70.0);
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
       padding: EdgeInsets.only(
-        left: 16.0,
-        right: 16.0,
+        left: isDesktopLayout ? 24.0 : 16.0,
+        right: isDesktopLayout ? 24.0 : 16.0,
         top: isBottomNavActive ? 18.0 : topPadding,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildExpressiveTitle(context, S.current.libSongs),
+          if (isDesktopLayout)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14.0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      S.current.libSongs,
+                      style:
+                          Theme.of(context).textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.6,
+                                color: colorScheme.onSurface,
+                              ),
+                    ),
+                  ),
+                  GetX<LibrarySongsController>(builder: (ctrl) {
+                    if (ctrl.librarySongsList.isEmpty) {
+                      return const SizedBox.shrink();
+                    }
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: () {
+                            Get.find<PlayerController>().playPlayListSong(
+                              List<MediaItem>.from(ctrl.librarySongsList),
+                              0,
+                              playfrom: PlaylingFrom(
+                                type: PlaylingFromType.SELECTION,
+                                name: S.current.libSongs,
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                          label: Text(S.current.play),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton.tonalIcon(
+                          onPressed: () {
+                            final shuffled =
+                                List<MediaItem>.from(ctrl.librarySongsList)
+                                  ..shuffle();
+                            Get.find<PlayerController>().playPlayListSong(
+                              shuffled,
+                              0,
+                              playfrom: PlaylingFrom(
+                                type: PlaylingFromType.SELECTION,
+                                name: S.current.libSongs,
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.shuffle_rounded, size: 18),
+                          label: Text(S.current.shuffle),
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            )
+          else
+            _buildExpressiveTitle(context, S.current.libSongs),
           GetX<LibrarySongsController>(builder: (controller) {
             final filters = <({
               LibrarySongCollection collection,

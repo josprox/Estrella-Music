@@ -35,6 +35,7 @@ class TranslationService {
       return {'synced': synced, 'plain': plain};
     }
 
+    Map<String, String>? lrclibLyrics;
     try {
       final response = await dio.get(
         'https://lrclib.net/api/get',
@@ -46,26 +47,79 @@ class TranslationService {
             'duration': duration.inSeconds,
         },
       );
-      final lyrics = parseLyrics(response.data);
-      if (lyrics != null) return lyrics;
+      lrclibLyrics = parseLyrics(response.data);
     } catch (_) {
       // A fuzzy search below handles incomplete or inconsistent metadata.
     }
 
+    if (lrclibLyrics == null) {
+      try {
+        final response = await dio.get(
+          'https://lrclib.net/api/search',
+          queryParameters: {'q': '$normalizedTitle $normalizedArtist'.trim()},
+        );
+        if (response.data is List) {
+          for (final candidate in response.data as List) {
+            final lyrics = parseLyrics(candidate);
+            if (lyrics != null) {
+              lrclibLyrics = lyrics;
+              break;
+            }
+          }
+        }
+      } catch (error) {
+        printERROR('Failed to find online lyrics: $error');
+      }
+    }
+
+    // Try NetEase word-by-word YRC lyrics when available for true voice sync.
+    final yrc = await _fetchNetEaseWordSyncedLyrics(
+      normalizedTitle,
+      normalizedArtist,
+      duration: duration,
+    );
+    if (yrc != null && yrc.isNotEmpty) {
+      return {
+        'synced': yrc,
+        'plain': lrclibLyrics?['plain'] ?? '',
+      };
+    }
+
+    return lrclibLyrics;
+  }
+
+  static Future<String?> _fetchNetEaseWordSyncedLyrics(
+    String title,
+    String artist, {
+    Duration? duration,
+  }) async {
     try {
-      final response = await dio.get(
-        'https://lrclib.net/api/search',
-        queryParameters: {'q': '$normalizedTitle $normalizedArtist'.trim()},
-      );
-      if (response.data is List) {
-        for (final candidate in response.data as List) {
-          final lyrics = parseLyrics(candidate);
-          if (lyrics != null) return lyrics;
+      final query = '$title $artist'.trim();
+      if (query.isEmpty) return null;
+      final searchUrl =
+          'https://music.163.com/api/search/get/web?type=1&limit=3&s=${Uri.encodeComponent(query)}';
+      final searchRes = await _dio.get(searchUrl);
+      if (searchRes.statusCode != 200 || searchRes.data is! Map) return null;
+      final songs = searchRes.data['result']?['songs'];
+      if (songs is! List || songs.isEmpty) return null;
+
+      for (final song in songs.take(2)) {
+        if (song is! Map) continue;
+        final songId = song['id'];
+        if (songId == null) continue;
+        if (duration != null && duration.inSeconds > 0 && song['duration'] is num) {
+          final neteaseSecs = ((song['duration'] as num) / 1000).round();
+          if ((neteaseSecs - duration.inSeconds).abs() > 6) continue;
+        }
+        final lyricUrl =
+            'https://music.163.com/api/song/lyric?os=pc&id=$songId&lv=-1&kv=-1&tv=-1&yv=-1';
+        final lyricRes = await _dio.get(lyricUrl);
+        if (lyricRes.statusCode == 200 && lyricRes.data is Map) {
+          final yrc = lyricRes.data['yrc']?['lyric']?.toString().trim() ?? '';
+          if (yrc.isNotEmpty) return yrc;
         }
       }
-    } catch (error) {
-      printERROR('Failed to find online lyrics: $error');
-    }
+    } catch (_) {}
     return null;
   }
 
@@ -269,11 +323,14 @@ class TranslationService {
           final sId = song['id'];
           if (sId != null) {
             final lUrl =
-                "http://music.163.com/api/song/lyric?os=pc&id=$sId&lv=-1&kv=-1&tv=-1";
+                "http://music.163.com/api/song/lyric?os=pc&id=$sId&lv=-1&kv=-1&tv=-1&yv=-1";
             final lRes = await _dio.get(lUrl);
             if (lRes.statusCode == 200 && lRes.data is Map) {
-              final lrc =
-                  lRes.data['lrc']?['lyric']?.toString().trim() ?? '';
+              final yrc =
+                  lRes.data['yrc']?['lyric']?.toString().trim() ?? '';
+              final lrc = yrc.isNotEmpty
+                  ? yrc
+                  : (lRes.data['lrc']?['lyric']?.toString().trim() ?? '');
               if (lrc.isNotEmpty) {
                 final artistName = (song['artists'] is List &&
                         song['artists'].isNotEmpty)

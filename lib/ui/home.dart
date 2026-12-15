@@ -13,6 +13,7 @@ import 'player/components/mini_player.dart';
 import 'player/player_controller.dart';
 import 'widgets/bottom_nav_bar.dart';
 import 'widgets/scroll_to_hide.dart';
+import 'widgets/side_nav_bar.dart';
 import 'widgets/sliding_up_panel.dart';
 import 'widgets/snackbar.dart';
 import 'widgets/up_next_queue.dart';
@@ -30,12 +31,10 @@ class Home extends StatelessWidget {
     final settingsScreenController = Get.find<SettingsScreenController>();
     final homeScreenController = Get.find<HomeScreenController>();
     var isHandlingBack = false;
-    final size = MediaQuery.of(context).size;
     final isWideScreen = !AppLayout.isCompact(context);
     if (!playerController.initFlagForPlayer) {
       if (isWideScreen) {
-        playerController.playerPanelMinHeight.value =
-            105 + Get.mediaQuery.padding.bottom;
+        playerController.playerPanelMinHeight.value = 0.0;
       } else {
         // 74px mini-player docked to the bottom navbar
         playerController.playerPanelMinHeight.value = 74.0;
@@ -228,38 +227,86 @@ class Home extends StatelessWidget {
                   )
                 : null,
             drawerScrimColor: Colors.transparent,
-            body: Obx(() => playerController.isPlayerVisible.value
-                ? SlidingUpPanel(
-                    onPanelSlide: playerController.panellistener,
-                    controller: playerController.playerPanelController,
-                    minHeight: playerController.playerPanelMinHeight.value,
-                    maxHeight: size.height,
-                    isDraggable: !isWideScreen,
-                    renderPanelSheet: false,
-                    boxShadow: const [],
-                    onSwipeUp: () {
-                      playerController.queuePanelController.open();
-                    },
-                    panelBuilder: (sc, onReorderStart, onReorderEnd) {
-                      // Keep the full player mounted while the panel is
-                      // collapsed. Replacing it with an empty widget disposed
-                      // the album background and made it load again every time
-                      // the user reopened the player.
-                      return Player(mainScrollController: sc);
-                    },
-                    body: const ScreenNavigation(),
-                    header: !isWideScreen
-                        ? InkWell(
-                            onTap: () {
-                              if (panelController.isAttached) {
-                                panelController.open();
-                              }
-                            },
-                            child: const MiniPlayer(),
-                          )
-                        : const MiniPlayer(),
-                  )
-                : const ScreenNavigation())),
+            body: LayoutBuilder(
+              builder: (context, constraints) => Obx(() {
+                final cs = Theme.of(context).colorScheme;
+                final showWideShell =
+                    settingsScreenController.isBottomNavBarEnabled.isFalse &&
+                        isWideScreen;
+
+                Widget buildMainShell() {
+                  final nav = showWideShell
+                      ? Row(
+                          children: [
+                            const SideNavBar(),
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(0, 4, 12, 4),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: cs.surfaceContainerLowest,
+                                    borderRadius: BorderRadius.circular(22),
+                                    border: Border.all(
+                                      color: cs.outlineVariant
+                                          .withValues(alpha: 0.28),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(22),
+                                    child: const ScreenNavigation(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : const ScreenNavigation();
+
+                  if (!isWideScreen) return nav;
+                  return Column(
+                    children: [
+                      Expanded(child: nav),
+                      if (playerController.isPlayerVisible.value)
+                        const MiniPlayer(),
+                    ],
+                  );
+                }
+
+                return playerController.isPlayerVisible.value
+                    ? SlidingUpPanel(
+                        onPanelSlide: playerController.panellistener,
+                        controller: playerController.playerPanelController,
+                        minHeight: playerController.playerPanelMinHeight.value,
+                        maxHeight: constraints.maxHeight,
+                        isDraggable: !isWideScreen,
+                        renderPanelSheet: false,
+                        boxShadow: const [],
+                        onSwipeUp: () {
+                          playerController.queuePanelController.open();
+                        },
+                        panelBuilder: (sc, onReorderStart, onReorderEnd) {
+                          // Keep the full player mounted while the panel is
+                          // collapsed. Replacing it with an empty widget disposed
+                          // the album background and made it load again every time
+                          // the user reopened the player.
+                          return Player(mainScrollController: sc);
+                        },
+                        body: buildMainShell(),
+                        header: !isWideScreen
+                            ? InkWell(
+                                onTap: () {
+                                  if (panelController.isAttached) {
+                                    panelController.open();
+                                  }
+                                },
+                                child: const MiniPlayer(),
+                              )
+                            : null,
+                      )
+                    : buildMainShell();
+              }),
+            )),
       ),
     );
   }

@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/models/album.dart';
@@ -26,28 +27,142 @@ class ScreenNavigationSetup {
   static const playlistScreen = '/playlistScreen';
 }
 
+class _HistoryRouteEntry {
+  _HistoryRouteEntry({
+    required this.settings,
+    this.pageBuilder,
+  });
+
+  final RouteSettings settings;
+  final Widget Function()? pageBuilder;
+}
+
+/// Browser-like back/forward history manager for the nested desktop navigator.
+class ScreenNavigationHistory {
+  ScreenNavigationHistory._();
+
+  static final List<_HistoryRouteEntry> _routeStack = [];
+  static final List<_HistoryRouteEntry> _forwardStack = [];
+  static bool _isReplayingForward = false;
+  static bool _isClearingToRoot = false;
+
+  static final canGoBack = false.obs;
+  static final canGoForward = false.obs;
+
+  static void _syncFlags() {
+    void update() {
+      canGoBack.value =
+          Get.nestedKey(ScreenNavigationSetup.id)?.currentState?.canPop() ??
+              false;
+      canGoForward.value = _forwardStack.isNotEmpty;
+    }
+
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.transientCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => update());
+    } else {
+      update();
+    }
+  }
+
+  static void onPush(Route<dynamic> route) {
+    _routeStack.add(_HistoryRouteEntry(
+      settings: route.settings,
+      pageBuilder: route is GetPageRoute ? route.page : null,
+    ));
+    if (!_isReplayingForward) {
+      _forwardStack.clear();
+    }
+    _syncFlags();
+  }
+
+  static void onPop(Route<dynamic> route) {
+    if (_routeStack.isNotEmpty) {
+      final popped = _routeStack.removeLast();
+      if (!_isClearingToRoot &&
+          popped.settings.name != ScreenNavigationSetup.homeScreen) {
+        _forwardStack.add(popped);
+      }
+    }
+    _syncFlags();
+  }
+
+  static void onRemove(Route<dynamic> route) {
+    _routeStack.removeWhere((e) => e.settings == route.settings);
+    _syncFlags();
+  }
+
+  static void popToHomeRoot() {
+    final nested = Get.nestedKey(ScreenNavigationSetup.id)?.currentState;
+    _isClearingToRoot = true;
+    try {
+      _forwardStack.clear();
+      nested?.popUntil((route) => route.isFirst);
+    } finally {
+      _isClearingToRoot = false;
+      _syncFlags();
+    }
+  }
+
+  static void goBack() {
+    final nested = Get.nestedKey(ScreenNavigationSetup.id)?.currentState;
+    if (nested == null || !nested.canPop()) return;
+    nested.pop();
+    _syncFlags();
+  }
+
+  static void goForward() {
+    final nested = Get.nestedKey(ScreenNavigationSetup.id)?.currentState;
+    if (nested == null || _forwardStack.isEmpty) return;
+    final entry = _forwardStack.removeLast();
+    _isReplayingForward = true;
+    try {
+      final name = entry.settings.name;
+      if (name != null &&
+          name.isNotEmpty &&
+          name != ScreenNavigationSetup.homeScreen) {
+        nested.pushNamed(name, arguments: entry.settings.arguments);
+      } else if (entry.pageBuilder != null) {
+        nested.push(GetPageRoute(
+          page: entry.pageBuilder!,
+          settings: entry.settings,
+        ));
+      }
+    } finally {
+      _isReplayingForward = false;
+      _syncFlags();
+    }
+  }
+}
+
 class ScreenNavigationObserver extends NavigatorObserver {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPop(route, previousRoute);
+    ScreenNavigationHistory.onPop(route);
     _updateNavbar();
   }
 
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPush(route, previousRoute);
+    ScreenNavigationHistory.onPush(route);
     _updateNavbar();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didRemove(route, previousRoute);
+    ScreenNavigationHistory.onRemove(route);
     _updateNavbar();
   }
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
+    if (oldRoute != null) ScreenNavigationHistory.onRemove(oldRoute);
+    if (newRoute != null) ScreenNavigationHistory.onPush(newRoute);
     _updateNavbar();
   }
 

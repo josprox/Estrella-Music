@@ -255,28 +255,29 @@ class _SlidingUpPanelState extends State<SlidingUpPanel>
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      alignment: widget.slideDirection == SlideDirection.UP
-          ? Alignment.bottomCenter
-          : Alignment.topCenter,
-      children: <Widget>[
-        //make the back widget take up the entire back side
-        widget.body != null
-            ? AnimatedBuilder(
-                animation: _ac,
-                builder: (context, child) {
-                  return Positioned(
-                    top: widget.parallaxEnabled ? _getParallax() : 0.0,
-                    child: child ?? const SizedBox(),
-                  );
-                },
-                child: SizedBox(
-                  height: MediaQuery.of(context).size.height,
-                  width: MediaQuery.of(context).size.width,
-                  child: widget.body,
-                ),
-              )
-            : Container(),
+    return LayoutBuilder(
+      builder: (context, constraints) => Stack(
+        alignment: widget.slideDirection == SlideDirection.UP
+            ? Alignment.bottomCenter
+            : Alignment.topCenter,
+        children: <Widget>[
+          //make the back widget take up the entire back side
+          widget.body != null
+              ? AnimatedBuilder(
+                  animation: _ac,
+                  builder: (context, child) {
+                    return Positioned(
+                      top: widget.parallaxEnabled ? _getParallax() : 0.0,
+                      child: child ?? const SizedBox(),
+                    );
+                  },
+                  child: SizedBox(
+                    height: constraints.maxHeight,
+                    width: constraints.maxWidth,
+                    child: widget.body,
+                  ),
+                )
+              : Container(),
 
         //the backdrop to overlay on the body
         !widget.backdropEnabled
@@ -424,6 +425,7 @@ class _SlidingUpPanelState extends State<SlidingUpPanel>
                 ),
               ),
       ],
+      ),
     );
   }
 

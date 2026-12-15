@@ -60,7 +60,9 @@ class _SpotifyArtistScreen extends StatelessWidget {
     final heroHeight = size.height * 0.45;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.surface,
+      backgroundColor: size.width >= 840
+          ? Colors.transparent
+          : Theme.of(context).colorScheme.surface,
       body: Obx(() {
         if (ctrl.isArtistContentFetced.isFalse) {
           return const Center(child: LoadingIndicator());
@@ -207,7 +209,7 @@ class _SpotifyArtistScreen extends StatelessWidget {
                         if (subscribers.isNotEmpty) ...[
                           const SizedBox(height: 8),
                           Text(
-                            '$subscribers ${S.current.subscribers}',
+                            '${subscribers.replaceFirst(RegExp(r'\s*(subscribers|suscriptores)\s*$', caseSensitive: false), '').trim()} ${S.current.subscribers}',
                             style: TextStyle(
                               color: Theme.of(context)
                                   .colorScheme
@@ -1018,7 +1020,7 @@ class _SpotifyArtistScreen extends StatelessWidget {
                               children: [
                                 if (subscribers.isNotEmpty) ...[
                                   Text(
-                                    '$subscribers ${S.current.subscribers}',
+                                    '${subscribers.replaceFirst(RegExp(r'\s*(subscribers|suscriptores)\s*$', caseSensitive: false), '').trim()} ${S.current.subscribers}',
                                     style: const TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w600,
@@ -1086,15 +1088,20 @@ class _SpotifyArtistScreen extends StatelessWidget {
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Icon(Icons.play_arrow_rounded,
-                                            size: 24, color: Colors.white),
+                                        Icon(Icons.play_arrow_rounded,
+                                            size: 24,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onPrimary),
                                         const SizedBox(width: 8),
                                         Text(
                                           S.current.play,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.bold,
-                                            color: Colors.white,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onPrimary,
                                           ),
                                         ),
                                       ],
@@ -1417,52 +1424,6 @@ class _SpotifyArtistScreen extends StatelessWidget {
                           ),
                         );
                       }),
-                      const SizedBox(height: 32),
-                      // Biography Section
-                      if (description != null && description.isNotEmpty) ...[
-                        Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withAlpha(8),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurface
-                                  .withAlpha(12),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                S.current.about,
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                description,
-                                style: TextStyle(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .onSurface
-                                      .withAlpha(180),
-                                  fontSize: 14,
-                                  height: 1.5,
-                                ),
-                                maxLines: 8,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
                     ],
                   ),
                 ),
@@ -1470,6 +1431,55 @@ class _SpotifyArtistScreen extends StatelessWidget {
             ),
           ),
         ),
+
+        if (description != null && description.isNotEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(40, 20, 40, 28),
+            sliver: SliverToBoxAdapter(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerLow
+                      .withValues(alpha: 0.85),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .outlineVariant
+                        .withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      S.current.about,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      description,
+                      style: TextStyle(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurfaceVariant,
+                        fontSize: 14,
+                        height: 1.55,
+                      ),
+                      maxLines: 6,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
 
         // â”€â”€ Horizontal sections for Albums, Singles, Videos, Playlists, etc. â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         SliverPadding(

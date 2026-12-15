@@ -68,11 +68,7 @@ class Album {
       providerId: json['providerId']?.toString(),
       profileId: json['profileId']?.toString(),
       sourceId: json['sourceId']?.toString(),
-      thumbnailUrl: Thumbnail(
-              json["thumbnails"] != null && json["thumbnails"].isNotEmpty
-                  ? json["thumbnails"][0]["url"]
-                  : "")
-          .medium);
+      thumbnailUrl: Thumbnail(Thumbnail.bestUrl(json["thumbnails"])).high);
 
   Map<String, dynamic> toJson() => {
         "title": title,

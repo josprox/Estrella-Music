@@ -40,6 +40,8 @@ class PlaylistScreen extends StatelessWidget with RemoveSongFromPlaylistMixin {
     final playerController = Get.find<PlayerController>();
     final landscape = size.width > size.height;
     return Scaffold(
+      backgroundColor:
+          size.width >= 840 ? Colors.transparent : null,
       body: NotificationListener<ScrollNotification>(
         onNotification: (ScrollNotification scrollInfo) {
           final scrollOffset = scrollInfo.metrics.pixels;

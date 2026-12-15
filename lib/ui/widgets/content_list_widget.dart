@@ -8,9 +8,11 @@ import '/ui/widgets/content_list_widget_item.dart';
 import 'image_widget.dart';
 import 'hover_card_wrapper.dart';
 import '/ui/theme/app_spacing.dart';
+import 'package:estrella_music/ui/theme/app_layout.dart';
+import 'desktop_section_header.dart';
 import 'package:estrella_music/generated/l10n.dart';
 
-class ContentListWidget extends StatelessWidget {
+class ContentListWidget extends StatefulWidget {
   /// ContentListWidget renders a horizontal-scroll section of Albums or Playlists
   const ContentListWidget(
       {super.key,
@@ -23,43 +25,57 @@ class ContentListWidget extends StatelessWidget {
   final ScrollController? scrollController;
 
   @override
+  State<ContentListWidget> createState() => _ContentListWidgetState();
+}
+
+class _ContentListWidgetState extends State<ContentListWidget> {
+  ScrollController? _ownController;
+
+  ScrollController get _effectiveController =>
+      widget.scrollController ?? (_ownController ??= ScrollController());
+
+  @override
+  void dispose() {
+    _ownController?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final content = widget.content;
+    final isHomeContent = widget.isHomeContent;
     final isAlbumContent = content.runtimeType.toString() == 'AlbumContent';
     final isArtistContent = content.runtimeType.toString() == 'ArtistContent';
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
+    final isDesktopLayout = AppLayout.isExpanded(context);
+    final controller = _effectiveController;
+
+    final cardWidth = isDesktopLayout ? 164.0 : 130.0;
+    final cardHeight = isDesktopLayout ? 232.0 : 194.0;
+    final imageSize = isDesktopLayout ? 152.0 : 120.0;
+    final listHeight = isDesktopLayout ? 248.0 : 212.0;
+
+    final sectionTitle = !isHomeContent && content.title.length > 14
+        ? '${content.title.substring(0, 14)}…'
+        : content.title;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // â”€â”€ Section header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-          Padding(
-            padding: const EdgeInsets.only(
-                left: AppSpacing.sm,
-                right: AppSpacing.sm,
-                bottom: AppSpacing.md),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Flexible(
-                  child: Text(
-                    !isHomeContent && content.title.length > 14
-                        ? '${content.title.substring(0, 14)}â€¦'
-                        : content.title,
-                    style: tt.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      color: cs.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (!isHomeContent)
-                  TextButton(
+          // ── Section header ──────────────────────────────────────────────────
+          DesktopSectionHeader(
+            title: sectionTitle,
+            scrollController: isDesktopLayout ? controller : null,
+            padding: EdgeInsets.only(
+              left: isDesktopLayout ? 16 : AppSpacing.sm,
+              right: isDesktopLayout ? 16 : AppSpacing.sm,
+              bottom: AppSpacing.md,
+            ),
+            trailing: !isHomeContent
+                ? TextButton(
                     onPressed: () {
                       final ctrl = Get.find<SearchResultScreenController>();
                       ctrl.applyFilter(content.title);
@@ -83,26 +99,26 @@ class ContentListWidget extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ),
-              ],
-            ),
+                  )
+                : null,
           ),
 
-          // â”€â”€ Horizontal list â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+          // ── Horizontal list ─────────────────────────────────────────────────
           SizedBox(
-            height: 212,
+            height: listHeight,
             child: Scrollbar(
               thickness: GetPlatform.isDesktop ? null : 0,
-              controller: scrollController,
+              controller: controller,
               child: ListView.separated(
-                controller: scrollController,
+                controller: controller,
                 addAutomaticKeepAlives: false,
                 addRepaintBoundaries: false,
                 physics: const BouncingScrollPhysics(),
                 separatorBuilder: (_, __) =>
-                    const SizedBox(width: AppSpacing.md),
+                    SizedBox(width: isDesktopLayout ? 16 : AppSpacing.md),
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                padding: EdgeInsets.symmetric(
+                    horizontal: isDesktopLayout ? 16 : AppSpacing.sm),
                 itemCount: isAlbumContent
                     ? content.albumList.length
                     : isArtistContent
@@ -110,11 +126,26 @@ class ContentListWidget extends StatelessWidget {
                         : content.playlistList.length,
                 itemBuilder: (_, index) {
                   if (isArtistContent) {
-                    return _ArtistListItem(content: content.content[index]);
+                    return _ArtistListItem(
+                      content: content.content[index],
+                      width: cardWidth,
+                      height: cardHeight,
+                      imageSize: imageSize,
+                    );
                   }
                   return isAlbumContent
-                      ? ContentListItem(content: content.albumList[index])
-                      : ContentListItem(content: content.playlistList[index]);
+                      ? ContentListItem(
+                          content: content.albumList[index],
+                          width: cardWidth,
+                          height: cardHeight,
+                          imageSize: imageSize,
+                        )
+                      : ContentListItem(
+                          content: content.playlistList[index],
+                          width: cardWidth,
+                          height: cardHeight,
+                          imageSize: imageSize,
+                        );
                 },
               ),
             ),
@@ -126,9 +157,17 @@ class ContentListWidget extends StatelessWidget {
 }
 
 class _ArtistListItem extends StatelessWidget {
-  const _ArtistListItem({required this.content});
+  const _ArtistListItem({
+    required this.content,
+    this.width = 130.0,
+    this.height = 194.0,
+    this.imageSize = 120.0,
+  });
 
   final Artist content;
+  final double width;
+  final double height;
+  final double imageSize;
 
   @override
   Widget build(BuildContext context) {
@@ -140,14 +179,14 @@ class _ArtistListItem extends StatelessWidget {
             id: ScreenNavigationSetup.id, arguments: [false, content]);
       },
       child: SizedBox(
-        width: 130,
-        height: 194,
+        width: width,
+        height: height,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             HoverCardWrapper(
               isCircle: true,
-              child: ImageWidget(size: 120, artist: content),
+              child: ImageWidget(size: imageSize, artist: content),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(

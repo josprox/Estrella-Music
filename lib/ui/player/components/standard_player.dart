@@ -2,7 +2,6 @@ import 'dart:ui';
 import 'package:audio_video_progress_bar/audio_video_progress_bar.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
-import 'package:estrella_music/utils/helpers/ionicons.dart';
 import 'package:estrella_music/ui/widgets/custom_marquee.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:estrella_music/utils/helpers/music_share_manager.dart';
@@ -178,101 +177,111 @@ class _StandardPlayerContent extends StatelessWidget {
 
   Widget _buildWideLayout(BuildContext context, Size size,
       ColorScheme colorScheme, TextTheme textTheme) {
-    final double artSize = (size.height * 0.45).clamp(240.0, 360.0);
-    return DefaultTabController(
-      length: 2,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            // Left column: Album Art and details
-            Expanded(
-              flex: 4,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Center(child: _AlbumArt(song: song, artSize: artSize)),
-                  const SizedBox(height: 24),
-                  _SongInfo(
-                      song: song,
-                      ctrl: ctrl,
-                      colorScheme: colorScheme,
-                      textTheme: textTheme),
-                  const SizedBox(height: 24),
-                  _SecondaryActions(ctrl: ctrl, colorScheme: colorScheme),
-                ],
-              ),
-            ),
-            const SizedBox(width: 48),
-            // Right column: Tabbed section for Lyrics / Queue, and Controls
-            Expanded(
-              flex: 6,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // TabBar + Close Button Row
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final double artSize =
+            (constraints.maxHeight * 0.42).clamp(180.0, 330.0);
+        return DefaultTabController(
+          length: 2,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(36, 16, 36, 18),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                // Left column: Album Art and details
+                Expanded(
+                  flex: 4,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      TabBar(
-                        isScrollable: true,
-                        tabAlignment: TabAlignment.start,
-                        dividerColor: Colors.transparent,
-                        indicatorColor: colorScheme.primary,
-                        labelColor: colorScheme.onSurface,
-                        unselectedLabelColor: colorScheme.onSurfaceVariant,
-                        indicatorSize: TabBarIndicatorSize.label,
-                        tabs: [
-                          Tab(text: S.current.upNext),
-                          Tab(text: S.current.lyrics),
+                      Center(child: _AlbumArt(song: song, artSize: artSize)),
+                      const SizedBox(height: 20),
+                      _SongInfo(
+                          song: song,
+                          ctrl: ctrl,
+                          colorScheme: colorScheme,
+                          textTheme: textTheme),
+                      const SizedBox(height: 18),
+                      _SecondaryActions(ctrl: ctrl, colorScheme: colorScheme),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 40),
+                // Right column: Tabbed section for Lyrics / Queue, and Controls
+                Expanded(
+                  flex: 6,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // TabBar + Close Button Row
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          TabBar(
+                            isScrollable: true,
+                            tabAlignment: TabAlignment.start,
+                            dividerColor: Colors.transparent,
+                            indicatorColor: colorScheme.primary,
+                            labelColor: colorScheme.onSurface,
+                            unselectedLabelColor: colorScheme.onSurfaceVariant,
+                            indicatorSize: TabBarIndicatorSize.label,
+                            tabs: [
+                              Tab(text: S.current.upNext),
+                              Tab(text: S.current.lyrics),
+                            ],
+                          ),
+                          // Collapse button
+                          IconButton(
+                            onPressed: ctrl.playerPanelController.close,
+                            icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                                size: 28),
+                            tooltip: S.current.back,
+                          ),
                         ],
                       ),
-                      // Collapse button
-                      IconButton(
-                        onPressed: ctrl.playerPanelController.close,
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                            size: 30),
-                        tooltip: S.current.back,
+                      const SizedBox(height: 12),
+                      // Tab content container
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(22),
+                          child: Container(
+                            color: colorScheme.surfaceContainerHigh
+                                .withValues(alpha: 0.4),
+                            child: const TabBarView(
+                              children: [
+                                // Tab 1: Play Queue
+                                UpNextQueue(
+                                  isQueueInSlidePanel: false,
+                                ),
+                                // Tab 2: Synced Lyrics
+                                _DesktopLyricsTab(),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      // Progress Bar
+                      _ProgressBar(
+                          ctrl: ctrl,
+                          colorScheme: colorScheme,
+                          textTheme: textTheme),
+                      const SizedBox(height: 12),
+                      // Transport controls
+                      _TransportControls(
+                        ctrl: ctrl,
+                        colorScheme: colorScheme,
+                        compact: true,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  // Tab content container
-                  Expanded(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(24),
-                      child: Container(
-                        color: colorScheme.surfaceContainerHigh
-                            .withValues(alpha: 0.4),
-                        child: const TabBarView(
-                          children: [
-                            // Tab 1: Play Queue
-                            UpNextQueue(
-                              isQueueInSlidePanel: false,
-                            ),
-                            // Tab 2: Synced Lyrics
-                            _DesktopLyricsTab(),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  // Progress Bar
-                  _ProgressBar(
-                      ctrl: ctrl,
-                      colorScheme: colorScheme,
-                      textTheme: textTheme),
-                  const SizedBox(height: 16),
-                  // Transport controls
-                  _TransportControls(ctrl: ctrl, colorScheme: colorScheme),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -732,12 +741,20 @@ class _ProgressBar extends StatelessWidget {
 class _TransportControls extends StatelessWidget {
   final PlayerController ctrl;
   final ColorScheme colorScheme;
-  const _TransportControls({required this.ctrl, required this.colorScheme});
+  final bool compact;
+  const _TransportControls({
+    required this.ctrl,
+    required this.colorScheme,
+    this.compact = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      padding: EdgeInsets.symmetric(
+        horizontal: 8,
+        vertical: compact ? 6 : 8,
+      ),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(48),
@@ -758,8 +775,9 @@ class _TransportControls extends StatelessWidget {
           // Shuffle
           Obx(() => IconButton(
                 onPressed: ctrl.toggleShuffleMode,
+                tooltip: S.current.shuffle,
                 icon: Icon(
-                  Ionicons.shuffle,
+                  Icons.shuffle_rounded,
                   color: ctrl.isShuffleModeEnabled.isTrue
                       ? colorScheme.primary
                       : colorScheme.onSurfaceVariant,
@@ -773,12 +791,16 @@ class _TransportControls extends StatelessWidget {
             icon: Icon(
               Icons.skip_previous_rounded,
               color: colorScheme.onSurface,
-              size: 40,
+              size: compact ? 34 : 40,
             ),
           ),
 
-          // Play / Pause â€” prominent M3 filled circle
-          _PlayButton(ctrl: ctrl, colorScheme: colorScheme),
+          // Play / Pause — prominent M3 filled circle
+          _PlayButton(
+            ctrl: ctrl,
+            colorScheme: colorScheme,
+            size: compact ? 58 : 72,
+          ),
 
           // Next
           IconButton(
@@ -786,7 +808,7 @@ class _TransportControls extends StatelessWidget {
             icon: Icon(
               Icons.skip_next_rounded,
               color: colorScheme.onSurface,
-              size: 40,
+              size: compact ? 34 : 40,
             ),
           ),
 
@@ -810,13 +832,18 @@ class _TransportControls extends StatelessWidget {
 class _PlayButton extends StatelessWidget {
   final PlayerController ctrl;
   final ColorScheme colorScheme;
-  const _PlayButton({required this.ctrl, required this.colorScheme});
+  final double size;
+  const _PlayButton({
+    required this.ctrl,
+    required this.colorScheme,
+    this.size = 72,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 72,
-      height: 72,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: colorScheme.primary,
         shape: BoxShape.circle,
@@ -829,7 +856,7 @@ class _PlayButton extends StatelessWidget {
         ],
       ),
       child: AnimatedPlayButton(
-        iconSize: 38,
+        iconSize: size * 0.52,
         iconColor: colorScheme.onPrimary,
       ),
     );

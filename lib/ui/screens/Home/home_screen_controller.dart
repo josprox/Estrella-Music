@@ -16,6 +16,7 @@ import '/models/artist.dart';
 import 'package:estrella_music/generated/l10n.dart';
 import '/models/quick_picks.dart';
 import 'package:estrella_music/music_provider/music_catalog_service.dart';
+import 'package:estrella_music/ui/navigator.dart';
 import 'package:estrella_music/ui/screens/Settings/settings_screen_controller.dart';
 import '/ui/widgets/new_version_dialog.dart';
 
@@ -835,6 +836,7 @@ class HomeScreenController extends GetxController {
   }
 
   void onSideBarTabSelected(int index) {
+    ScreenNavigationHistory.popToHomeRoot();
     reverseAnimationtransiton = index > tabIndex.value;
     tabIndex.value = index;
   }

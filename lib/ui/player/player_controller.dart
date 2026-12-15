@@ -871,7 +871,7 @@ class PlayerController extends GetxController
   void updateMinHeight() {
     final isWideScreen = Get.width > 800;
     if (isWideScreen) {
-      playerPanelMinHeight.value = 105.0 + Get.mediaQuery.padding.bottom;
+      playerPanelMinHeight.value = 0.0;
       return;
     }
 

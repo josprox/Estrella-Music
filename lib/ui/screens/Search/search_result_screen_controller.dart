@@ -80,8 +80,8 @@ class SearchResultScreenController extends GetxController {
       final itemCount = (filterName == 'Songs' ||
               filterName == 'Videos' ||
               filterName == 'Episodes')
-          ? 25
-          : 10;
+          ? 40
+          : 25;
       final x = await musicServices.search(queryString.value,
           filter: filterName.replaceAll(" ", "_").toLowerCase(),
           limit: itemCount,
@@ -108,7 +108,19 @@ class SearchResultScreenController extends GetxController {
     final args = Get.arguments;
     if (args != null) {
       queryString.value = args;
-      resultContent.value = await musicServices.search(args);
+      final initialFuture = musicServices.search(args);
+      final songsFuture =
+          musicServices.search(args, filter: 'songs', limit: 20);
+      final results = await Future.wait([initialFuture, songsFuture]);
+      final merged = Map<String, dynamic>.from(results[0]);
+      final extraSongs = results[1]['Songs'];
+      final currentSongs = merged['Songs'];
+      if (extraSongs is List &&
+          extraSongs.isNotEmpty &&
+          (currentSongs is! List || currentSongs.length < 6)) {
+        merged['Songs'] = extraSongs;
+      }
+      resultContent.value = merged;
 
       final Set<String> allCategories = {'All'};
 

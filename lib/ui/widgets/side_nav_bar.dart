@@ -8,7 +8,7 @@ import 'package:estrella_music/services/auth/auth_service.dart';
 import 'package:estrella_music/ui/screens/Settings/settings_screen_controller.dart';
 import 'package:estrella_music/ui/profiles/profile_switcher.dart';
 
-/// Material 3 Expressive side navigation rail â€” no glass blur, solid surface.
+/// Material 3 Expressive side navigation rail — solid surface, toggleable on desktop.
 class SideNavBar extends StatefulWidget {
   const SideNavBar({super.key});
 
@@ -17,72 +17,65 @@ class SideNavBar extends StatefulWidget {
 }
 
 class _SideNavBarState extends State<SideNavBar> {
-  bool _isHovered = false;
+  bool _userCollapsed = false;
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
-    final isMobileOrTabScreen = size.width < 600;
+    final canExpand = size.width >= 1060;
     final homeScreenController = Get.find<HomeScreenController>();
     final settingsScreenController = Get.find<SettingsScreenController>();
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final bool isExpanded = _isHovered && !isMobileOrTabScreen;
+    final bool isExpanded = canExpand && !_userCollapsed;
 
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeInOutCubicEmphasized,
-        width: isExpanded ? 240.0 : 80.0,
-        height: size.height,
-        child: Material(
-          color: colorScheme.surface,
-          elevation: 0,
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(
-                right: BorderSide(
-                  color: colorScheme.outlineVariant.withValues(alpha: 0.4),
-                  width: 1,
-                ),
-              ),
-            ),
-            child: Column(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeInOutCubicEmphasized,
+      width: isExpanded ? 236.0 : 78.0,
+      child: Material(
+        color: colorScheme.surface,
+        elevation: 0,
+        child: Obx(() {
+          return Column(
               children: [
-                // â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                _buildHeader(isExpanded, colorScheme, settingsScreenController),
-                const SizedBox(height: 8),
+                // ── Header ────────────────────────────────────────────────────
+                _buildHeader(
+                  isExpanded,
+                  canExpand,
+                  colorScheme,
+                  settingsScreenController,
+                ),
+                const SizedBox(height: 6),
 
-                // â”€â”€ Nav Items â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                // ── Nav Items ─────────────────────────────────────────────────
                 Expanded(
-                  child: Obx(
-                    () => ListView(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        _SideBarNavItem(
-                          icon: Icons.home_outlined,
-                          activeIcon: Icons.home_rounded,
-                          label: S.current.home,
-                          isSelected: homeScreenController.tabIndex.value == 0,
-                          isExpanded: isExpanded,
-                          onTap: () =>
-                              homeScreenController.onSideBarTabSelected(0),
-                        ),
-                        const SizedBox(height: 4),
-                        _SideBarNavItem(
-                          icon: Icons.audiotrack_outlined,
-                          activeIcon: Icons.audiotrack_rounded,
-                          label: S.current.songs,
-                          isSelected: homeScreenController.tabIndex.value == 1,
-                          isExpanded: isExpanded,
-                          onTap: () =>
-                              homeScreenController.onSideBarTabSelected(1),
-                        ),
+                  child: ListView(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    physics: const ClampingScrollPhysics(),
+                    children: [
+                      _SideBarNavItem(
+                        icon: Icons.home_outlined,
+                        activeIcon: Icons.home_rounded,
+                        label: S.current.home,
+                        isSelected: homeScreenController.tabIndex.value == 0,
+                        isExpanded: isExpanded,
+                        onTap: () =>
+                            homeScreenController.onSideBarTabSelected(0),
+                      ),
+                      const SizedBox(height: 4),
+                      _SideBarNavItem(
+                        icon: Icons.audiotrack_outlined,
+                        activeIcon: Icons.audiotrack_rounded,
+                        label: S.current.songs,
+                        isSelected: homeScreenController.tabIndex.value == 1,
+                        isExpanded: isExpanded,
+                        onTap: () =>
+                            homeScreenController.onSideBarTabSelected(1),
+                      ),
+                      if (!GetPlatform.isDesktop) ...[
                         const SizedBox(height: 4),
                         _SideBarNavItem(
                           icon: Icons.search_outlined,
@@ -93,140 +86,133 @@ class _SideNavBarState extends State<SideNavBar> {
                           onTap: () =>
                               homeScreenController.onSideBarTabSelected(2),
                         ),
-                        const SizedBox(height: 4),
-                        _SideBarNavItem(
-                          icon: Icons.album_outlined,
-                          activeIcon: Icons.album_rounded,
-                          label: S.current.albums,
-                          isSelected: homeScreenController.tabIndex.value == 3,
-                          isExpanded: isExpanded,
-                          onTap: () =>
-                              homeScreenController.onSideBarTabSelected(3),
-                        ),
-                        const SizedBox(height: 4),
-                        _SideBarNavItem(
-                          icon: Icons.people_outline,
-                          activeIcon: Icons.people_rounded,
-                          label: S.current.artists,
-                          isSelected: homeScreenController.tabIndex.value == 4,
-                          isExpanded: isExpanded,
-                          onTap: () =>
-                              homeScreenController.onSideBarTabSelected(4),
-                        ),
-                        const SizedBox(height: 4),
-                        _SideBarNavItem(
-                          icon: Icons.library_music_outlined,
-                          activeIcon: Icons.library_music_rounded,
-                          label: S.current.playlists,
-                          isSelected: homeScreenController.tabIndex.value == 5,
-                          isExpanded: isExpanded,
-                          onTap: () =>
-                              homeScreenController.onSideBarTabSelected(5),
-                        ),
-                        const SizedBox(height: 4),
-                        _SideBarNavItem(
-                          icon: Icons.settings_outlined,
-                          activeIcon: Icons.settings_rounded,
-                          label: S.current.settings,
-                          isSelected: false,
-                          isExpanded: isExpanded,
-                          onTap: () {
-                            Get.to(
-                              () => const SettingsScreen(
-                                  isBottomNavActive: false),
-                              id: ScreenNavigationSetup.id,
-                              transition: Transition.rightToLeft,
-                            );
-                          },
-                        ),
                       ],
-                    ),
+                      const SizedBox(height: 4),
+                      _SideBarNavItem(
+                        icon: Icons.album_outlined,
+                        activeIcon: Icons.album_rounded,
+                        label: S.current.albums,
+                        isSelected: homeScreenController.tabIndex.value == 3,
+                        isExpanded: isExpanded,
+                        onTap: () =>
+                            homeScreenController.onSideBarTabSelected(3),
+                      ),
+                      const SizedBox(height: 4),
+                      _SideBarNavItem(
+                        icon: Icons.people_outline,
+                        activeIcon: Icons.people_rounded,
+                        label: S.current.artists,
+                        isSelected: homeScreenController.tabIndex.value == 4,
+                        isExpanded: isExpanded,
+                        onTap: () =>
+                            homeScreenController.onSideBarTabSelected(4),
+                      ),
+                      const SizedBox(height: 4),
+                      _SideBarNavItem(
+                        icon: Icons.library_music_outlined,
+                        activeIcon: Icons.library_music_rounded,
+                        label: S.current.playlists,
+                        isSelected: homeScreenController.tabIndex.value == 5,
+                        isExpanded: isExpanded,
+                        onTap: () =>
+                            homeScreenController.onSideBarTabSelected(5),
+                      ),
+                      const SizedBox(height: 4),
+                      _SideBarNavItem(
+                        icon: Icons.settings_outlined,
+                        activeIcon: Icons.settings_rounded,
+                        label: S.current.settings,
+                        isSelected: false,
+                        isExpanded: isExpanded,
+                        onTap: () {
+                          ScreenNavigationHistory.popToHomeRoot();
+                          Get.to(
+                            () =>
+                                const SettingsScreen(isBottomNavActive: false),
+                            id: ScreenNavigationSetup.id,
+                            transition: Transition.rightToLeft,
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
 
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: ProfileSwitcher(expanded: isExpanded),
                 ),
                 const SizedBox(height: 8),
 
-                // â”€â”€ Account section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                // ── Account section ───────────────────────────────────────────
                 _buildProfileSection(isExpanded, colorScheme),
                 const SizedBox(height: 8),
               ],
-            ),
-          ),
-        ),
+            );
+          }),
       ),
     );
   }
 
-  Widget _buildHeader(bool isExpanded, ColorScheme colorScheme,
-      SettingsScreenController settingsScreenController) {
+  Widget _buildHeader(
+    bool isExpanded,
+    bool canExpand,
+    ColorScheme colorScheme,
+    SettingsScreenController settingsScreenController,
+  ) {
     return Container(
-      height: 72,
+      height: 60,
       padding: EdgeInsets.symmetric(
-        horizontal: isExpanded ? 20 : 16,
+        horizontal: isExpanded ? 16 : 12,
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        child: SizedBox(
-          width: isExpanded ? 200 : 48,
-          child: Row(
-            mainAxisAlignment:
-                isExpanded ? MainAxisAlignment.start : MainAxisAlignment.center,
-            children: [
-              // Logo
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.music_note_rounded,
-                  color: colorScheme.onPrimaryContainer,
-                  size: 22,
+      child: Row(
+        mainAxisAlignment:
+            isExpanded ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+        children: [
+          if (isExpanded)
+            Expanded(
+              child: Text(
+                'Tu biblioteca',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
-              if (isExpanded) ...[
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Estrella Music',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                      Obx(() => Text(
-                            settingsScreenController
-                                    .currentVersion.value.isNotEmpty
-                                ? settingsScreenController.currentVersion.value
-                                : 'V2.3.6',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          )),
-                    ],
-                  ),
+            ),
+          if (canExpand)
+            Tooltip(
+              message: isExpanded ? 'Contraer barra' : 'Expandir barra',
+              child: IconButton(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(() => _userCollapsed = !_userCollapsed),
+                icon: Icon(
+                  isExpanded
+                      ? Icons.menu_open_rounded
+                      : Icons.menu_rounded,
+                  size: 20,
+                  color: colorScheme.onSurfaceVariant,
                 ),
-              ],
-            ],
-          ),
-        ),
+              ),
+            )
+          else
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(
+                Icons.music_note_rounded,
+                color: colorScheme.onPrimaryContainer,
+                size: 20,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -385,31 +371,32 @@ class _SideBarNavItemState extends State<_SideBarNavItem> {
             ? colorScheme.onSurface
             : colorScheme.onSurfaceVariant;
 
-    return MouseRegion(
+    final navTile = MouseRegion(
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _isHovered = true),
       onExit: (_) => setState(() => _isHovered = false),
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutCubic,
-          height: 52,
+          height: 46,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             color: bg,
           ),
           padding: EdgeInsets.symmetric(
-            horizontal: widget.isExpanded ? 16 : 0,
+            horizontal: widget.isExpanded ? 14 : 0,
           ),
           child: Stack(
             alignment: Alignment.center,
             children: [
               if (widget.isSelected)
                 Positioned(
-                  left: widget.isExpanded ? 4 : 4,
-                  top: 14,
-                  bottom: 14,
-                  width: 4,
+                  left: 3,
+                  top: 12,
+                  bottom: 12,
+                  width: 3.5,
                   child: Container(
                     decoration: BoxDecoration(
                       color: colorScheme.primary,
@@ -424,20 +411,20 @@ class _SideBarNavItemState extends State<_SideBarNavItem> {
                 children: [
                   if (widget.isExpanded) const SizedBox(width: 8),
                   AnimatedScale(
-                    scale: widget.isSelected ? 1.1 : (_isHovered ? 1.05 : 1.0),
-                    duration: const Duration(milliseconds: 200),
+                    scale: widget.isSelected ? 1.08 : (_isHovered ? 1.04 : 1.0),
+                    duration: const Duration(milliseconds: 180),
                     curve: Curves.easeOutCubic,
                     child: Icon(
                       widget.isSelected ? widget.activeIcon : widget.icon,
                       color: iconColor,
-                      size: 24,
+                      size: 22,
                     ),
                   ),
                   if (widget.isExpanded) ...[
                     const SizedBox(width: 14),
                     Expanded(
                       child: AnimatedDefaultTextStyle(
-                        duration: const Duration(milliseconds: 200),
+                        duration: const Duration(milliseconds: 180),
                         style: theme.textTheme.labelLarge!.copyWith(
                           color: textColor,
                           fontWeight: widget.isSelected
@@ -459,5 +446,14 @@ class _SideBarNavItemState extends State<_SideBarNavItem> {
         ),
       ),
     );
+
+    if (!widget.isExpanded) {
+      return Tooltip(
+        message: widget.label,
+        waitDuration: const Duration(milliseconds: 350),
+        child: navTile,
+      );
+    }
+    return navTile;
   }
 }

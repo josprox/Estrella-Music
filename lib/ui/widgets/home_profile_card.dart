@@ -7,7 +7,9 @@ import 'package:estrella_music/ui/profiles/profile_switcher.dart';
 import 'package:estrella_music/ui/widgets/qr_server_scanner_dialog.dart';
 
 class HomeProfileCard extends StatelessWidget {
-  const HomeProfileCard({super.key});
+  const HomeProfileCard({super.key, this.margin});
+
+  final EdgeInsetsGeometry? margin;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +27,8 @@ class HomeProfileCard extends StatelessWidget {
       final isLocal = registration?.trust == ProviderTrust.local;
 
       return Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        margin:
+            margin ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: isLocal

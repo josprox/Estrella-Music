@@ -50,37 +50,45 @@ class _M3ExpressiveNavBar extends StatelessWidget {
       );
     }
 
+    final width = MediaQuery.sizeOf(context).width;
+    final maxChars = width < 380 ? 11 : (width < 430 ? 13 : 16);
+    String compactLabel(String raw) {
+      final trimmed = raw.trim();
+      if (trimmed.length <= maxChars) return trimmed;
+      return '${trimmed.substring(0, maxChars - 1)}...';
+    }
+
     final tabs = [
       GButton(
         icon: Icons.home_rounded,
-        text: S.current.home,
+        text: compactLabel(S.current.home),
         leading: buildIcon(Icons.home_rounded, Icons.home_outlined, 0),
       ),
       GButton(
         icon: Icons.audiotrack_rounded,
-        text: S.current.songs,
+        text: compactLabel(S.current.songs),
         leading:
             buildIcon(Icons.audiotrack_rounded, Icons.audiotrack_outlined, 1),
       ),
       GButton(
         icon: Icons.search_rounded,
-        text: S.current.search,
+        text: compactLabel(S.current.search),
         leading: buildIcon(Icons.search_rounded, Icons.search_outlined, 2),
       ),
       GButton(
         icon: Icons.album_rounded,
-        text: S.current.albums,
+        text: compactLabel(S.current.albums),
         leading: buildIcon(Icons.album_rounded, Icons.album_outlined, 3),
       ),
       GButton(
         icon: Icons.people_alt_rounded,
-        text: S.current.artists,
+        text: compactLabel(S.current.artists),
         leading: buildIcon(
             Icons.people_alt_rounded, Icons.people_outline_rounded, 4),
       ),
       GButton(
         icon: Icons.queue_music_rounded,
-        text: S.current.playlists,
+        text: compactLabel(S.current.playlists),
         leading:
             buildIcon(Icons.queue_music_rounded, Icons.queue_music_outlined, 5),
       ),
@@ -117,8 +125,8 @@ class _M3ExpressiveNavBar extends StatelessWidget {
 
             // â”€â”€ Layout â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             gap: 4,
-            iconSize: 24,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            iconSize: 22,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             mainAxisAlignment: MainAxisAlignment.spaceAround,
 
             // â”€â”€ Animation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

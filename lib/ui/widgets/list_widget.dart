@@ -10,6 +10,7 @@ import 'package:estrella_music/models/playling_from.dart';
 import 'package:estrella_music/models/playlist.dart';
 import 'package:estrella_music/ui/navigator.dart';
 import 'package:estrella_music/ui/player/player_controller.dart';
+import 'package:estrella_music/ui/theme/app_layout.dart';
 import 'image_widget.dart';
 import 'song_list_tile.dart';
 import 'songinfo_bottom_sheet.dart';
@@ -105,47 +106,86 @@ class ListWidget extends StatelessWidget with RemoveSongFromPlaylistMixin {
       bool isArtistSongs = false,
       ScrollController? sc}) {
     final playerController = Get.find<PlayerController>();
-    return ListView.builder(
-      padding: const EdgeInsets.only(
-        bottom: 200,
-        top: 0,
-      ),
-      addRepaintBoundaries: false,
-      addAutomaticKeepAlives: false,
-      controller: sc,
-      itemCount: items.length,
-      physics: isCompleteList
-          ? const BouncingScrollPhysics()
-          : const NeverScrollableScrollPhysics(),
-      itemBuilder: (context, index) => SongListTile(
-        song: items[index] as MediaItem,
-        onTap: () {
-          isArtistSongs
-              // if song is from artist then play from artist
-              ? playerController.playPlayListSong(
-                  List<MediaItem>.from(items), index,
-                  playfrom: PlaylingFrom(
-                      type: PlaylingFromType.ARTIST,
-                      name: artist?.name ?? "........."))
-              :
-              // if playlist is not null then play from playlist else play from album
-              playlist != null && album == null
-                  ? playerController.playPlayListSong(
-                      List<MediaItem>.from(items), index,
-                      playfrom: PlaylingFrom(
-                        type: PlaylingFromType.PLAYLIST,
-                        name: playlist.title,
-                      ))
-                  : album != null
-                      ? playerController.playPlayListSong(
-                          List<MediaItem>.from(items), index,
-                          playfrom: PlaylingFrom(
-                            type: PlaylingFromType.ALBUM,
-                            name: album.title,
-                          ))
-                      : playerController.pushSongToQueue(items[index] as MediaItem);
-        },
-      ),
+
+    Widget buildTile(int index) => SongListTile(
+          song: items[index] as MediaItem,
+          onTap: () {
+            isArtistSongs
+                // if song is from artist then play from artist
+                ? playerController.playPlayListSong(
+                    List<MediaItem>.from(items), index,
+                    playfrom: PlaylingFrom(
+                        type: PlaylingFromType.ARTIST,
+                        name: artist?.name ?? "........."))
+                :
+                // if playlist is not null then play from playlist else play from album
+                playlist != null && album == null
+                    ? playerController.playPlayListSong(
+                        List<MediaItem>.from(items), index,
+                        playfrom: PlaylingFrom(
+                          type: PlaylingFromType.PLAYLIST,
+                          name: playlist.title,
+                        ))
+                    : album != null
+                        ? playerController.playPlayListSong(
+                            List<MediaItem>.from(items), index,
+                            playfrom: PlaylingFrom(
+                              type: PlaylingFromType.ALBUM,
+                              name: album.title,
+                            ))
+                        : playerController
+                            .pushSongToQueue(items[index] as MediaItem);
+          },
+        );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final useDesktopGrid = isCompleteList &&
+            AppLayout.isExpanded(context) &&
+            constraints.maxWidth >= 860;
+        final cs = Theme.of(context).colorScheme;
+
+        if (useDesktopGrid) {
+          return GridView.builder(
+            padding: const EdgeInsets.only(bottom: 140, top: 4),
+            controller: sc,
+            itemCount: items.length,
+            physics: const BouncingScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 560,
+              mainAxisExtent: 74,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 8,
+            ),
+            itemBuilder: (context, index) => Container(
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLow.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: cs.outlineVariant.withValues(alpha: 0.2),
+                  width: 1,
+                ),
+              ),
+              child: Center(child: buildTile(index)),
+            ),
+          );
+        }
+
+        return ListView.builder(
+          padding: const EdgeInsets.only(
+            bottom: 200,
+            top: 0,
+          ),
+          addRepaintBoundaries: false,
+          addAutomaticKeepAlives: false,
+          controller: sc,
+          itemCount: items.length,
+          physics: isCompleteList
+              ? const BouncingScrollPhysics()
+              : const NeverScrollableScrollPhysics(),
+          itemBuilder: (context, index) => buildTile(index),
+        );
+      },
     );
   }
 

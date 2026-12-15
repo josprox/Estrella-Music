@@ -8,50 +8,71 @@ import 'image_widget.dart';
 import 'hover_card_wrapper.dart';
 import 'songinfo_bottom_sheet.dart';
 import 'package:estrella_music/utils/localization/l10n_extensions.dart';
+import 'package:estrella_music/ui/theme/app_layout.dart';
+import 'desktop_section_header.dart';
 import 'song_status_badges.dart';
 
-class QuickPicksWidget extends StatelessWidget {
+class QuickPicksWidget extends StatefulWidget {
   const QuickPicksWidget(
       {super.key, required this.content, this.scrollController});
   final QuickPicks content;
   final ScrollController? scrollController;
 
   @override
+  State<QuickPicksWidget> createState() => _QuickPicksWidgetState();
+}
+
+class _QuickPicksWidgetState extends State<QuickPicksWidget> {
+  ScrollController? _ownController;
+
+  ScrollController get _effectiveController =>
+      widget.scrollController ?? (_ownController ??= ScrollController());
+
+  @override
+  void dispose() {
+    _ownController?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final PlayerController playerController = Get.find<PlayerController>();
+    final isDesktopLayout = AppLayout.isExpanded(context);
+    final controller = _effectiveController;
+
     return SizedBox(
-      height: 340,
+      height: isDesktopLayout ? 350 : 340,
       width: double.infinity,
       child: Column(
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                content.title.t,
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.5,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-              )),
+          DesktopSectionHeader(
+            title: widget.content.title.t,
+            scrollController: isDesktopLayout ? controller : null,
+            padding: EdgeInsets.symmetric(horizontal: isDesktopLayout ? 16 : 0),
+            scrollStep: 520,
+          ),
           const SizedBox(height: 10),
           Expanded(
             child: Scrollbar(
               thickness: GetPlatform.isDesktop ? null : 0,
-              controller: scrollController,
+              controller: controller,
               child: GridView.builder(
-                  controller: scrollController,
+                  controller: controller,
+                  padding: isDesktopLayout
+                      ? const EdgeInsets.symmetric(horizontal: 16)
+                      : EdgeInsets.zero,
                   physics: const BouncingScrollPhysics(),
                   scrollDirection: Axis.horizontal,
-                  itemCount: content.songList.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  itemCount: widget.content.songList.length,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 4,
-                    childAspectRatio: .26 / 1,
-                    crossAxisSpacing: 1,
-                    mainAxisSpacing: 5,
+                    childAspectRatio: isDesktopLayout ? .24 / 1 : .26 / 1,
+                    crossAxisSpacing: isDesktopLayout ? 8 : 1,
+                    mainAxisSpacing: isDesktopLayout ? 10 : 5,
                   ),
                   itemBuilder: (_, item) {
+                    final song = widget.content.songList[item];
                     return Listener(
                       onPointerDown: (PointerDownEvent event) {
                         if (event.buttons == kSecondaryMouseButton) {
@@ -66,7 +87,7 @@ class QuickPicksWidget extends StatelessWidget {
                             context: playerController
                                 .homeScaffoldkey.currentState!.context,
                             builder: (context) => SongInfoBottomSheet(
-                              content.songList[item],
+                              song,
                             ),
                           ).whenComplete(
                               () => Get.delete<SongInfoController>());
@@ -75,7 +96,7 @@ class QuickPicksWidget extends StatelessWidget {
                       child: Obx(() {
                         final isPlaying =
                             playerController.currentSong.value?.id ==
-                                content.songList[item].id;
+                                song.id;
                         final cs = Theme.of(context).colorScheme;
                         return AnimatedContainer(
                           duration: const Duration(milliseconds: 250),
@@ -94,7 +115,7 @@ class QuickPicksWidget extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 leading: SongStatusBadges(
-                                  songId: content.songList[item].id,
+                                  songId: song.id,
                                   child: Container(
                                     decoration: BoxDecoration(
                                       borderRadius: BorderRadius.circular(8),
@@ -113,17 +134,17 @@ class QuickPicksWidget extends StatelessWidget {
                                       borderRadius: 8.0,
                                       onPlayTap: () {
                                         playerController.pushSongToQueue(
-                                            content.songList[item]);
+                                            song);
                                       },
                                       child: ImageWidget(
-                                        song: content.songList[item],
+                                        song: song,
                                         size: 55,
                                       ),
                                     ),
                                   ),
                                 ),
                                 title: Text(
-                                  content.songList[item].title,
+                                  song.title,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context)
                                       .textTheme
@@ -136,13 +157,40 @@ class QuickPicksWidget extends StatelessWidget {
                                       ),
                                 ),
                                 subtitle: Text(
-                                  "${content.songList[item].artist}",
+                                  () {
+                                    final artist = song.artist?.trim();
+                                    if (artist != null &&
+                                        artist.isNotEmpty &&
+                                        artist.toLowerCase() != 'null') {
+                                      return artist;
+                                    }
+                                    final podcast = song.extras?['podcastTitle']
+                                        ?.toString()
+                                        .trim();
+                                    if (podcast != null &&
+                                        podcast.isNotEmpty &&
+                                        podcast.toLowerCase() != 'null') {
+                                      return podcast;
+                                    }
+                                    final date = song.extras?['publishDate']
+                                        ?.toString()
+                                        .trim();
+                                    final len = song.extras?['length']
+                                        ?.toString()
+                                        .trim();
+                                    final parts = [
+                                      if (date != null && date.isNotEmpty) date,
+                                      if (len != null && len.isNotEmpty) len,
+                                    ];
+                                    return parts.join(' • ');
+                                  }(),
                                   maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context).textTheme.titleSmall,
                                 ),
                                 onTap: () {
                                   playerController
-                                      .pushSongToQueue(content.songList[item]);
+                                      .pushSongToQueue(song);
                                 },
                                 onLongPress: () {
                                   showModalBottomSheet(
@@ -159,7 +207,7 @@ class QuickPicksWidget extends StatelessWidget {
                                     //constraints: BoxConstraints(maxHeight:Get.height),
 
                                     builder: (context) => SongInfoBottomSheet(
-                                        content.songList[item]),
+                                        song),
                                   ).whenComplete(
                                       () => Get.delete<SongInfoController>());
                                 },
@@ -187,7 +235,7 @@ class QuickPicksWidget extends StatelessWidget {
                                                 .withAlpha(100),
                                             builder: (context) =>
                                                 SongInfoBottomSheet(
-                                                    content.songList[item]),
+                                                    song),
                                           ).whenComplete(() =>
                                               Get.delete<SongInfoController>());
                                         },

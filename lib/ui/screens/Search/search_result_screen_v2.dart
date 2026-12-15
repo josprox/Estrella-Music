@@ -4,6 +4,7 @@ import 'package:estrella_music/ui/widgets/loader.dart';
 import 'package:estrella_music/ui/widgets/search_related_widgets.dart';
 
 import 'package:estrella_music/ui/navigator.dart';
+import 'package:estrella_music/ui/theme/app_layout.dart';
 import 'search_result_screen_controller.dart';
 import 'package:estrella_music/ui/widgets/nebula_background.dart';
 import 'package:estrella_music/generated/l10n.dart';
@@ -16,54 +17,71 @@ class SearchResultScreenBN extends StatelessWidget {
   Widget build(BuildContext context) {
     final SearchResultScreenController searchResScrController =
         Get.find<SearchResultScreenController>();
-    final topPadding = context.isLandscape ? 50.0 : 80.0;
+    final isDesktopLayout = AppLayout.isExpanded(context);
+    final topPadding =
+        isDesktopLayout ? 18.0 : (context.isLandscape ? 50.0 : 80.0);
 
     return Scaffold(
+      backgroundColor: isDesktopLayout ? Colors.transparent : null,
       body: Stack(
         children: [
-          NebulaBackground(seedString: searchResScrController.queryString),
+          if (!isDesktopLayout)
+            NebulaBackground(seedString: searchResScrController.queryString),
           Padding(
             padding: EdgeInsets.only(top: topPadding),
             child: Column(
               children: [
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 55,
-                      child: Center(
-                        child: IconButton(
-                          onPressed: () {
-                            Get.nestedKey(ScreenNavigationSetup.id)!
-                                .currentState!
-                                .pop();
-                          },
-                          icon: const Icon(Icons.arrow_back_ios_new),
+                Padding(
+                  padding: EdgeInsets.symmetric(
+                      horizontal: isDesktopLayout ? 16 : 0),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 48,
+                        child: Center(
+                          child: IconButton(
+                            onPressed: () {
+                              Get.nestedKey(ScreenNavigationSetup.id)!
+                                  .currentState!
+                                  .pop();
+                            },
+                            icon: Icon(isDesktopLayout
+                                ? Icons.arrow_back_rounded
+                                : Icons.arrow_back_ios_new),
+                          ),
                         ),
                       ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
                               S.current.searchRes,
-                              style: Theme.of(context).textTheme.titleLarge,
+                              style: isDesktopLayout
+                                  ? Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall
+                                      ?.copyWith(fontWeight: FontWeight.w800)
+                                  : Theme.of(context).textTheme.titleLarge,
                             ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: Obx(
+                            Obx(
                               () => Text(
                                 "${S.current.for1} \"${searchResScrController.queryString.value}\"",
-                                style: Theme.of(context).textTheme.titleMedium,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                    ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    )
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 10),
 
