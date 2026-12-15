@@ -179,15 +179,12 @@ class _LyricsWidgetState extends State<LyricsWidget> {
               duration: Duration(milliseconds: 400)),
         );
 
-        content = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: LyricView(
-            controller: _lyricController,
-            preset: lyricStyle,
-            onLineTap: widget.isFull
-                ? (details) => playerController.seek(details.seekPosition)
-                : null,
-          ),
+        content = LyricView(
+          controller: _lyricController,
+          preset: lyricStyle,
+          onLineTap: widget.isFull
+              ? (details) => playerController.seek(details.seekPosition)
+              : null,
         );
       } else if (hasPlain || (mode == 1 && !hasSynced)) {
         Widget childWidget;

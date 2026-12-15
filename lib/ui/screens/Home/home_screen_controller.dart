@@ -842,6 +842,7 @@ class HomeScreenController extends GetxController {
   }
 
   void onBottonBarTabSelected(int index) {
+    ScreenNavigationHistory.popToHomeRoot();
     reverseAnimationtransiton = index > tabIndex.value;
     tabIndex.value = index;
   }

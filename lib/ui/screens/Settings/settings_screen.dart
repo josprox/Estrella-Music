@@ -31,10 +31,6 @@ class SettingsScreen extends StatelessWidget {
     final ctrl = Get.find<SettingsScreenController>();
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final statusBarHeight = MediaQuery.of(context).padding.top;
-    final topPad = isBottomNavActive
-        ? statusBarHeight
-        : (context.isLandscape ? 50.0 : 90.0);
 
     final width = MediaQuery.of(context).size.width;
     final isWide = width > 900;
@@ -96,7 +92,13 @@ class SettingsScreen extends StatelessWidget {
       child: CustomScrollView(
         physics: const BouncingScrollPhysics(),
         slivers: [
-          SliverToBoxAdapter(child: SizedBox(height: topPad)),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: isBottomNavActive
+                  ? 8.0
+                  : (context.isLandscape ? 16.0 : 24.0),
+            ),
+          ),
 
           // â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           SliverToBoxAdapter(
@@ -122,9 +124,15 @@ class SettingsScreen extends StatelessWidget {
                         color: cs.onPrimaryContainer, size: 24),
                   ),
                   const SizedBox(width: 14),
-                  Text(S.current.settings,
+                  Expanded(
+                    child: Text(
+                      S.current.settings,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: tt.headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w800)),
+                          ?.copyWith(fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -615,8 +623,15 @@ class SettingsAppearanceScreen extends StatelessWidget {
                   selectedItemBuilder: (ctx) => langMap.entries
                       .map<Widget>((e) => Container(
                             alignment: Alignment.centerRight,
-                            constraints: const BoxConstraints(minWidth: 50),
-                            child: Text(e.value),
+                            constraints: const BoxConstraints(
+                              minWidth: 50,
+                              maxWidth: 140,
+                            ),
+                            child: Text(
+                              e.value,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ))
                       .toList(),
                   onChanged: ctrl.setAppLanguage,

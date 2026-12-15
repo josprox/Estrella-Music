@@ -38,15 +38,18 @@ class SongsLibraryWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDesktopLayout = AppLayout.isExpanded(context);
-    final topPadding = isDesktopLayout ? 18.0 : (context.isLandscape ? 30.0 : 70.0);
     final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: EdgeInsets.only(
-        left: isDesktopLayout ? 24.0 : 16.0,
-        right: isDesktopLayout ? 24.0 : 16.0,
-        top: isBottomNavActive ? 18.0 : topPadding,
-      ),
-      child: Column(
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: isDesktopLayout ? 24.0 : 16.0,
+          right: isDesktopLayout ? 24.0 : 16.0,
+          top: isBottomNavActive
+              ? 8.0
+              : (isDesktopLayout ? 18.0 : (context.isLandscape ? 16.0 : 24.0)),
+        ),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (isDesktopLayout)
@@ -248,6 +251,7 @@ class SongsLibraryWidget extends StatelessWidget {
           })
         ],
       ),
+      ),
     );
   }
 }
@@ -283,16 +287,17 @@ class PlaylistNAlbumLibraryWidget extends StatelessWidget {
 
     const double itemHeight = 180;
     const double itemWidth = 130;
-    final topPadding = context.isLandscape ? 30.0 : 70.0;
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 16.0,
-        right: 16.0,
-        top: isBottomNavActive ? 18.0 : topPadding,
-      ),
-      child: Column(
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16.0,
+          right: 16.0,
+          top: isBottomNavActive ? 8.0 : (context.isLandscape ? 16.0 : 24.0),
+        ),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Stack(
@@ -424,7 +429,7 @@ class PlaylistNAlbumLibraryWidget extends StatelessWidget {
                               ? (availableWidth / columns) - 4
                               : itemWidth;
                           final currentItemHeight = isMobile
-                              ? (currentItemWidth * (itemHeight / itemWidth))
+                              ? (currentItemWidth / 0.68)
                               : itemHeight;
                           final currentImageSize =
                               isMobile ? (currentItemWidth - 10) : 120.0;
@@ -436,12 +441,10 @@ class PlaylistNAlbumLibraryWidget extends StatelessWidget {
                                 gridDelegate:
                                     SliverGridDelegateWithFixedCrossAxisCount(
                                   crossAxisCount: columns,
-                                  childAspectRatio:
-                                      (currentItemWidth / currentItemHeight),
+                                  childAspectRatio: isMobile
+                                      ? 0.68
+                                      : (itemWidth / itemHeight),
                                 ),
-                                controller:
-                                    ScrollController(keepScrollOffset: false),
-                                shrinkWrap: true,
                                 scrollDirection: Axis.vertical,
                                 padding:
                                     const EdgeInsets.only(bottom: 200, top: 10),
@@ -475,6 +478,7 @@ class PlaylistNAlbumLibraryWidget extends StatelessWidget {
           )
         ],
       ),
+      ),
     );
   }
 }
@@ -504,15 +508,16 @@ class LibraryArtistWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cntrller = Get.find<LibraryArtistsController>();
-    final topPadding = context.isLandscape ? 30.0 : 70.0;
     final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 16.0,
-        right: 16.0,
-        top: isBottomNavActive ? 18.0 : topPadding,
-      ),
-      child: Column(
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16.0,
+          right: 16.0,
+          top: isBottomNavActive ? 8.0 : (context.isLandscape ? 16.0 : 24.0),
+        ),
+        child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildExpressiveTitle(context, S.current.libArtists),
@@ -614,6 +619,7 @@ class LibraryArtistWidget extends StatelessWidget {
                   );
           })
         ],
+      ),
       ),
     );
   }

@@ -199,8 +199,11 @@ class _SpotifyArtistScreen extends StatelessWidget {
                       children: [
                         Text(
                           artist.name,
-                          style: const TextStyle(
-                            fontSize: 48,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize:
+                                MediaQuery.sizeOf(context).width < 380 ? 34 : 44,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -1.5,
                             height: 1.1,
@@ -293,29 +296,36 @@ class _SpotifyArtistScreen extends StatelessWidget {
                     }),
                     const SizedBox(width: 8),
                     // Follow Button
-                    Obx(() {
-                      final isAdded = ctrl.isAddedToLibrary.isTrue;
-                      if (isAdded) {
-                        return FilledButton.tonal(
+                    Flexible(
+                      child: Obx(() {
+                        final isAdded = ctrl.isAddedToLibrary.isTrue;
+                        if (isAdded) {
+                          return FilledButton.tonal(
+                            onPressed: () =>
+                                ctrl.addNremoveFromLibrary(add: false),
+                            child: Text(
+                              S.current.following.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.5),
+                            ),
+                          );
+                        }
+                        return OutlinedButton(
                           onPressed: () =>
-                              ctrl.addNremoveFromLibrary(add: false),
+                              ctrl.addNremoveFromLibrary(add: true),
                           child: Text(
-                            S.current.following.toUpperCase(),
+                            S.current.follow.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 0.5),
+                                fontWeight: FontWeight.w700, letterSpacing: 0.5),
                           ),
                         );
-                      }
-                      return OutlinedButton(
-                        onPressed: () => ctrl.addNremoveFromLibrary(add: true),
-                        child: Text(
-                          S.current.follow.toUpperCase(),
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700, letterSpacing: 0.5),
-                        ),
-                      );
-                    }),
+                      }),
+                    ),
                     const Spacer(),
                     // Share
                     IconButton.filledTonal(
@@ -628,12 +638,16 @@ class _SpotifyArtistScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Episodes',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w800,
+                          Expanded(
+                            child: Text(
+                              'Episodes',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onSurface,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                           GestureDetector(

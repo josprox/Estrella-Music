@@ -20,73 +20,67 @@ import 'widgets/up_next_queue.dart';
 import 'package:estrella_music/generated/l10n.dart';
 import 'package:estrella_music/ui/theme/app_layout.dart';
 
-class Home extends StatelessWidget {
+class Home extends StatefulWidget {
   const Home({super.key});
   static const routeName = '/appHome';
+
+  @override
+  State<Home> createState() => _HomeState();
+}
+
+class _HomeState extends State<Home> {
+  bool _isHandlingBack = false;
+  DateTime? _lastBackPressedAt;
+
   @override
   Widget build(BuildContext context) {
     printINFO("Home");
     final PlayerController playerController = Get.find<PlayerController>();
-    final panelController = playerController.playerPanelController;
     final settingsScreenController = Get.find<SettingsScreenController>();
     final homeScreenController = Get.find<HomeScreenController>();
-    var isHandlingBack = false;
     final isWideScreen = !AppLayout.isCompact(context);
     if (!playerController.initFlagForPlayer) {
-      if (isWideScreen) {
-        playerController.playerPanelMinHeight.value = 0.0;
-      } else {
-        // 74px mini-player docked to the bottom navbar
-        playerController.playerPanelMinHeight.value = 74.0;
-      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        playerController.updateMinHeight();
+      });
     }
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) async {
-        if (didPop || isHandlingBack) return;
-        isHandlingBack = true;
+        if (didPop || _isHandlingBack) return;
+        _isHandlingBack = true;
         try {
-          if (playerController.queuePanelController.isAttached &&
-              playerController.queuePanelController.isPanelOpen) {
-            playerController.queuePanelController.close();
+          // 1-3. Close any open player overlay (drawer, Up-Next queue sheet,
+          //      or full-screen player) from ANY screen before popping routes.
+          if (await playerController.dismissPlayerOverlayIfOpen()) {
             return;
           }
-          if (panelController.isAttached && panelController.isPanelOpen) {
-            panelController.close();
+          if (!context.mounted) return;
+
+          // 4. Dismiss active keyboard focus if any text field is focused
+          final primaryFocus = FocusManager.instance.primaryFocus;
+          if (primaryFocus != null &&
+              primaryFocus.hasFocus &&
+              primaryFocus.context != null &&
+              MediaQuery.viewInsetsOf(context).bottom > 0) {
+            primaryFocus.unfocus();
             return;
           }
 
+          // 5. Pop 1 step back in the nested navigator (Artist, Album, Playlist,
+          //    SearchResult, Settings, Friends, etc.) — works uniformly for ALL screens.
+          final nestedNavigator =
+              Get.nestedKey(ScreenNavigationSetup.id)?.currentState;
+          if (nestedNavigator != null && nestedNavigator.canPop()) {
+            nestedNavigator.pop();
+            return;
+          }
+
+          // 6. If on a secondary Home tab, return to the user's startup tab
           final startupTab = HomeScreenController.supportedStartupTabs
                   .contains(settingsScreenController.startupTabIndex.value)
               ? settingsScreenController.startupTabIndex.value
               : 0;
-          final nestedNavigator =
-              Get.nestedKey(ScreenNavigationSetup.id)?.currentState;
-          final currentRoute = getCurrentRouteName();
-          if (nestedNavigator != null &&
-              currentRoute != ScreenNavigationSetup.homeScreen) {
-            var foundHome = false;
-            nestedNavigator.popUntil((route) {
-              if (route.settings.name == ScreenNavigationSetup.homeScreen) {
-                foundHome = true;
-                return true;
-              }
-              return route.isFirst;
-            });
-            if (!foundHome) {
-              nestedNavigator.pushNamedAndRemoveUntil(
-                ScreenNavigationSetup.homeScreen,
-                (_) => false,
-              );
-            }
-            _selectStartupTab(
-              homeScreenController,
-              settingsScreenController,
-              startupTab,
-            );
-            return;
-          }
-
           if (homeScreenController.tabIndex.value != startupTab) {
             _selectStartupTab(
               homeScreenController,
@@ -96,6 +90,28 @@ class Home extends StatelessWidget {
             return;
           }
 
+          // 7. Double-back confirmation on mobile to prevent accidental app exits
+          if (!GetPlatform.isDesktop) {
+            final now = DateTime.now();
+            if (_lastBackPressedAt == null ||
+                now.difference(_lastBackPressedAt!) >
+                    const Duration(seconds: 2)) {
+              _lastBackPressedAt = now;
+              if (context.mounted) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    snackbar(
+                      context,
+                      'Presiona atrás de nuevo para salir',
+                      size: SanckBarSize.MEDIUM,
+                    ),
+                  );
+              }
+              return;
+            }
+          }
+
           await Get.find<AudioHandler>().customAction("saveSession");
           if (GetPlatform.isDesktop) {
             exit(0);
@@ -103,8 +119,8 @@ class Home extends StatelessWidget {
             await SystemNavigator.pop();
           }
         } finally {
-          Future.delayed(const Duration(milliseconds: 350), () {
-            isHandlingBack = false;
+          Future.delayed(const Duration(milliseconds: 220), () {
+            _isHandlingBack = false;
           });
         }
       },
@@ -293,16 +309,7 @@ class Home extends StatelessWidget {
                           return Player(mainScrollController: sc);
                         },
                         body: buildMainShell(),
-                        header: !isWideScreen
-                            ? InkWell(
-                                onTap: () {
-                                  if (panelController.isAttached) {
-                                    panelController.open();
-                                  }
-                                },
-                                child: const MiniPlayer(),
-                              )
-                            : null,
+                        header: !isWideScreen ? const MiniPlayer() : null,
                       )
                     : buildMainShell();
               }),

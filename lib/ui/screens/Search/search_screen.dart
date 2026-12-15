@@ -30,55 +30,43 @@ class SearchScreen extends StatelessWidget {
             NebulaBackground(seedString: searchScreenController.searchText),
             SafeArea(
               bottom: false,
-              child: Row(
+              child: Stack(
                 children: [
+                  CustomScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    physics: const BouncingScrollPhysics(),
+                    slivers: [
+                      _ExpressiveTitleSliver(
+                          controller: searchScreenController),
+                      _SearchBarSliver(controller: searchScreenController),
+                      _ExpressiveGridCategoriesSliver(
+                          controller: searchScreenController),
+                      _RecentSearchesHeaderSliver(
+                          controller: searchScreenController),
+                      _RecentSearchesSliver(
+                          controller: searchScreenController),
+                      _SearchResultsSliver(controller: searchScreenController),
+                      const SliverPadding(
+                          padding: EdgeInsets.only(bottom: 220)),
+                    ],
+                  ),
                   if (settingsScreenController.isBottomNavBarEnabled.isFalse)
-                    Container(
-                      width: 60,
-                      color: Colors.transparent,
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.only(
-                                top: context.isLandscape ? 10.0 : 20.0),
-                            child: IconButton(
-                              icon: Icon(
-                                Icons.arrow_back_ios_new,
-                                color: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium!
-                                    .color,
-                              ),
-                              onPressed: () {
-                                Get.nestedKey(ScreenNavigationSetup.id)!
-                                    .currentState!
-                                    .pop();
-                              },
-                            ),
-                          ),
-                        ],
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: IconButton(
+                        icon: Icon(
+                          Icons.arrow_back_ios_new,
+                          color: Theme.of(context).textTheme.titleMedium!.color,
+                        ),
+                        onPressed: () {
+                          Get.nestedKey(ScreenNavigationSetup.id)!
+                              .currentState!
+                              .pop();
+                        },
                       ),
                     ),
-                  Expanded(
-                    child: CustomScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      slivers: [
-                        _ExpressiveTitleSliver(
-                            controller: searchScreenController),
-                        _SearchBarSliver(controller: searchScreenController),
-                        _ExpressiveGridCategoriesSliver(
-                            controller: searchScreenController),
-                        _RecentSearchesHeaderSliver(
-                            controller: searchScreenController),
-                        _RecentSearchesSliver(
-                            controller: searchScreenController),
-                        _SearchResultsSliver(
-                            controller: searchScreenController),
-                        const SliverPadding(
-                            padding: EdgeInsets.only(bottom: 220)),
-                      ],
-                    ),
-                  ),
                 ],
               ),
             ),

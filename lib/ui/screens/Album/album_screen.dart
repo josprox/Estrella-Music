@@ -95,23 +95,33 @@ class AlbumScreen extends StatelessWidget {
             ),
             Column(
               children: [
-                Container(
-                  padding: EdgeInsets.only(
-                      top: MediaQuery.of(context).padding.top + 10,
-                      left: 10,
-                      right: 10),
-                  height: 80,
-                  child: Center(
+                SafeArea(
+                  bottom: false,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    height: kToolbarHeight,
                     child: Row(
                       children: [
-                        SizedBox(
-                          width: 50,
-                          child: IconButton(
-                              tooltip: S.current.back,
-                              onPressed: () {
-                                Navigator.of(context).pop();
-                              },
-                              icon: const Icon(Icons.arrow_back_ios)),
+                        IconButton(
+                          tooltip: S.current.back,
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                          },
+                          icon: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surface
+                                  .withAlpha(140),
+                            ),
+                            child: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 18,
+                            ),
+                          ),
                         ),
                         Expanded(
                           child: Obx(
@@ -178,9 +188,11 @@ class AlbumScreen extends StatelessWidget {
                                       left:
                                           GetPlatform.isDesktop ? 15.0 : 10.0),
                                   child: SizedBox(
-                                      height: 40,
-                                      child: Row(
-                                        children: [
+                                      height: 44,
+                                      child: SingleChildScrollView(
+                                        scrollDirection: Axis.horizontal,
+                                        child: Row(
+                                          children: [
                                           // Bookmark button
                                           Obx(() => IconButton(
                                               tooltip: albumController
@@ -363,7 +375,8 @@ class AlbumScreen extends StatelessWidget {
                                                 size: 20,
                                               )),
                                         ],
-                                      )),
+                                      ),
+                                    )),
                                 );
                               } else if (index == 1) {
                                 return buildTitleSubTitle(

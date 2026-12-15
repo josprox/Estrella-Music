@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/models/album.dart';
 import 'package:estrella_music/models/artist.dart';
+import 'package:estrella_music/ui/utils/player_overlay_route_guard.dart';
 
 import 'package:estrella_music/ui/screens/Artists/artist_screen.dart';
 import 'package:estrella_music/ui/screens/Home/home_screen.dart';
 import 'package:estrella_music/ui/screens/Home/home_screen_controller.dart';
+import 'package:estrella_music/ui/player/player_controller.dart';
 
 import 'screens/Album/album_screen.dart';
 import 'screens/Playlist/playlist_screen.dart';
@@ -105,14 +107,28 @@ class ScreenNavigationHistory {
     }
   }
 
-  static void goBack() {
+  static Future<void> goBack() async {
+    // Always dismiss any open player overlay (queue drawer, Up-Next sheet, or
+    // full-screen player) BEFORE popping the underlying screen route.
+    if (Get.isRegistered<PlayerController>()) {
+      final dismissed =
+          await Get.find<PlayerController>().dismissPlayerOverlayIfOpen();
+      if (dismissed) return;
+    }
+
     final nested = Get.nestedKey(ScreenNavigationSetup.id)?.currentState;
     if (nested == null || !nested.canPop()) return;
     nested.pop();
     _syncFlags();
   }
 
-  static void goForward() {
+  static Future<void> goForward() async {
+    if (Get.isRegistered<PlayerController>()) {
+      final dismissed =
+          await Get.find<PlayerController>().dismissPlayerOverlayIfOpen();
+      if (dismissed) return;
+    }
+
     final nested = Get.nestedKey(ScreenNavigationSetup.id)?.currentState;
     if (nested == null || _forwardStack.isEmpty) return;
     final entry = _forwardStack.removeLast();
@@ -139,6 +155,7 @@ class ScreenNavigationHistory {
 class ScreenNavigationObserver extends NavigatorObserver {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    PlayerOverlayRouteGuard.detachFromRoute(route);
     super.didPop(route, previousRoute);
     ScreenNavigationHistory.onPop(route);
     _updateNavbar();
@@ -147,12 +164,14 @@ class ScreenNavigationObserver extends NavigatorObserver {
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
     super.didPush(route, previousRoute);
+    PlayerOverlayRouteGuard.attachToRoute(route);
     ScreenNavigationHistory.onPush(route);
     _updateNavbar();
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    PlayerOverlayRouteGuard.detachFromRoute(route);
     super.didRemove(route, previousRoute);
     ScreenNavigationHistory.onRemove(route);
     _updateNavbar();
@@ -160,7 +179,9 @@ class ScreenNavigationObserver extends NavigatorObserver {
 
   @override
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    PlayerOverlayRouteGuard.detachFromRoute(oldRoute);
     super.didReplace(newRoute: newRoute, oldRoute: oldRoute);
+    PlayerOverlayRouteGuard.attachToRoute(newRoute);
     if (oldRoute != null) ScreenNavigationHistory.onRemove(oldRoute);
     if (newRoute != null) ScreenNavigationHistory.onPush(newRoute);
     _updateNavbar();

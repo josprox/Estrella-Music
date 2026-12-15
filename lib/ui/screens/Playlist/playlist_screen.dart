@@ -99,23 +99,33 @@ class PlaylistScreen extends StatelessWidget with RemoveSongFromPlaylistMixin {
             ),
             Column(
               children: [
-                Container(
-                  padding: EdgeInsets.only(
-                      top: MediaQuery.of(context).padding.top + 10,
-                      left: 10,
-                      right: 10),
-                  height: 80,
-                  child: Center(
+                SafeArea(
+                  bottom: false,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    height: kToolbarHeight,
                     child: Row(
                       children: [
-                        SizedBox(
-                          width: 50,
-                          child: IconButton(
-                              tooltip: S.current.back,
-                              onPressed: () {
-                                Navigator.of(context).pop();
-                              },
-                              icon: const Icon(Icons.arrow_back_ios)),
+                        IconButton(
+                          tooltip: S.current.back,
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                          },
+                          icon: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .surface
+                                  .withAlpha(140),
+                            ),
+                            child: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              size: 18,
+                            ),
+                          ),
                         ),
                         Expanded(
                           child: Obx(
@@ -586,11 +596,15 @@ class PlaylistScreen extends StatelessWidget with RemoveSongFromPlaylistMixin {
                                   mainAxisAlignment:
                                       MainAxisAlignment.spaceBetween,
                                   children: [
-                                    Text(
-                                      S.current.reArrangePlaylist,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium,
+                                    Expanded(
+                                      child: Text(
+                                        S.current.reArrangePlaylist,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleMedium,
+                                      ),
                                     ),
                                     ElevatedButton.icon(
                                       onPressed: () {

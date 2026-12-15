@@ -42,13 +42,20 @@ class SongInfoBottomSheet extends StatelessWidget {
         Get.put(SongInfoController(song, calledFromPlayer));
     final playerController = Get.find<PlayerController>();
     final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: colorScheme.surfaceContainerLow,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      child: Padding(
-        padding: EdgeInsets.only(bottom: Get.mediaQuery.padding.bottom),
-        child: SingleChildScrollView(
-          child: Column(
+    return SafeArea(
+      top: true,
+      bottom: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+        ),
+        child: Material(
+          color: colorScheme.surfaceContainerLow,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+            child: SingleChildScrollView(
+              child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const SizedBox(height: 12),
@@ -73,8 +80,13 @@ class SongInfoBottomSheet extends StatelessWidget {
                 title: Text(
                   song.title,
                   maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text(song.artist!),
+                subtitle: Text(
+                  song.artist ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
                 trailing: SizedBox(
                   width: 110,
                   child: Row(
@@ -188,7 +200,7 @@ class SongInfoBottomSheet extends StatelessWidget {
                         Navigator.of(context).pop();
                       },
                     ),
-              song.extras!['album'] != null
+              song.extras?['album'] != null
                   ? ListTile(
                       visualDensity: const VisualDensity(vertical: -1),
                       leading: const Icon(Icons.album),
@@ -203,7 +215,7 @@ class SongInfoBottomSheet extends StatelessWidget {
                         }
                         Get.toNamed(ScreenNavigationSetup.albumScreen,
                             id: ScreenNavigationSetup.id,
-                            arguments: (null, song.extras!['album']['id']));
+                            arguments: (null, song.extras?['album']?['id']));
                       },
                     )
                   : const SizedBox.shrink(),
@@ -238,7 +250,7 @@ class SongInfoBottomSheet extends StatelessWidget {
                       title: Text(S.current.removeFromQueue),
                       onTap: () {
                         Navigator.of(context).pop();
-                        if (playerController.currentSong.value!.id == song.id) {
+                        if (playerController.currentSong.value?.id == song.id) {
                           ScaffoldMessenger.of(context).showSnackBar(snackbar(
                               context, S.current.songRemovedfromQueueCurrSong,
                               size: SanckBarSize.BIG));
@@ -319,12 +331,14 @@ class SongInfoBottomSheet extends StatelessWidget {
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 
   List<Widget> artistWidgetList(MediaItem song, BuildContext context) {
     final artistList = [];
-    final artists = song.extras!['artists'];
+    final artists = song.extras?['artists'];
     if (artists != null) {
       for (dynamic each in artists) {
         if (each.containsKey("id") && each['id'] != null) artistList.add(each);
@@ -372,7 +386,7 @@ class SongInfoController extends GetxController
     isDownloaded.value = SqliteStore.box("SongDownloads").containsKey(song.id);
     isCurrentSongFav.value =
         (await SqliteStore.openBox("LIBFAV")).containsKey(song.id);
-    final artists = song.extras!['artists'];
+    final artists = song.extras?['artists'];
     if (artists != null) {
       for (dynamic each in artists) {
         if (each.containsKey("id") && each['id'] != null) artistList.add(each);

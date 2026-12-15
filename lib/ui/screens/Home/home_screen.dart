@@ -102,10 +102,10 @@ class Body extends StatelessWidget {
     final homeScreenController = Get.find<HomeScreenController>();
     final settingsScreenController = Get.find<SettingsScreenController>();
 
-    final leftPadding = settingsScreenController.isBottomNavBarEnabled.isTrue
-        ? 20.0
-        : (AppLayout.isExpanded(context) ? 16.0 : 8.0);
     final isDesktopLayout = AppLayout.isExpanded(context);
+    final leftPadding = isDesktopLayout
+        ? (settingsScreenController.isBottomNavBarEnabled.isTrue ? 20.0 : 16.0)
+        : 0.0;
 
     if (homeScreenController.tabIndex.value == 0) {
       return Padding(
@@ -227,54 +227,52 @@ class Body extends StatelessWidget {
                                       Theme.of(context).colorScheme.surface,
                                   backgroundColor:
                                       Theme.of(context).colorScheme.surface,
-                                  title: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        S.current
-                                            .home, // Can use exploreDiscover if available in localized strings
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .headlineMedium
-                                            ?.copyWith(
-                                              fontSize: 34,
-                                              fontWeight: FontWeight.bold,
-                                              color: Theme.of(context)
-                                                  .colorScheme
-                                                  .onSurface,
-                                            ),
-                                      ),
-                                      const Spacer(),
-                                      IconButton(
-                                        icon: const Icon(
-                                            Icons.group_add_rounded,
-                                            size: 30),
-                                        tooltip: S.current.friends,
-                                        onPressed: () {
-                                          Get.to(
-                                            () =>
-                                                const FriendsManagementScreen(),
-                                            id: ScreenNavigationSetup.id,
-                                            transition: Transition.rightToLeft,
-                                          );
-                                        },
-                                      ),
-                                      IconButton(
-                                        icon: const Icon(
-                                            Icons.settings_outlined,
-                                            size: 30),
-                                        onPressed: () {
-                                          Get.to(
-                                            () => const SettingsScreen(
-                                                isBottomNavActive: false),
-                                            id: ScreenNavigationSetup.id,
-                                            transition: Transition.rightToLeft,
-                                          );
-                                        },
-                                      ),
-                                    ],
+                                  title: Text(
+                                    S.current.home,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineMedium
+                                        ?.copyWith(
+                                          fontSize: 30,
+                                          fontWeight: FontWeight.bold,
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .onSurface,
+                                        ),
                                   ),
+                                  actions: [
+                                    IconButton(
+                                      icon: const Icon(
+                                          Icons.group_add_rounded,
+                                          size: 26),
+                                      tooltip: S.current.friends,
+                                      onPressed: () {
+                                        Get.to(
+                                          () =>
+                                              const FriendsManagementScreen(),
+                                          id: ScreenNavigationSetup.id,
+                                          transition: Transition.rightToLeft,
+                                        );
+                                      },
+                                    ),
+                                    IconButton(
+                                      icon: const Icon(
+                                          Icons.settings_outlined,
+                                          size: 26),
+                                      tooltip: S.current.settings,
+                                      onPressed: () {
+                                        Get.to(
+                                          () => const SettingsScreen(
+                                              isBottomNavActive: false),
+                                          id: ScreenNavigationSetup.id,
+                                          transition: Transition.rightToLeft,
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
                                 ),
                               SliverPadding(
                                 padding: EdgeInsets.only(
@@ -348,33 +346,40 @@ class _NetworkError extends StatelessWidget {
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    return SizedBox(
-      height: MediaQuery.of(context).size.height - 180,
-      child: Column(children: [
-        Align(
-          alignment: Alignment.topLeft,
-          child: Text(S.current.home, style: tt.headlineSmall),
-        ),
-        Expanded(
-          child: Center(
-            child:
-                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(Icons.wifi_off_rounded,
-                  size: 64, color: cs.onSurface.withValues(alpha: 0.3)),
-              const SizedBox(height: AppSpacing.lg),
-              Text(S.current.networkError1,
-                  style: tt.titleMedium
-                      ?.copyWith(color: cs.onSurface.withValues(alpha: 0.6))),
-              const SizedBox(height: AppSpacing.xl),
-              FilledButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: Text(S.current.retry),
-              )
-            ]),
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: Column(children: [
+          Align(
+            alignment: Alignment.topLeft,
+            child: Text(S.current.home, style: tt.headlineSmall),
           ),
-        )
-      ]),
+          Expanded(
+            child: Center(
+              child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.wifi_off_rounded,
+                        size: 64, color: cs.onSurface.withValues(alpha: 0.3)),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      S.current.networkError1,
+                      textAlign: TextAlign.center,
+                      style: tt.titleMedium?.copyWith(
+                          color: cs.onSurface.withValues(alpha: 0.6)),
+                    ),
+                    const SizedBox(height: AppSpacing.xl),
+                    FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(S.current.retry),
+                    )
+                  ]),
+            ),
+          )
+        ]),
+      ),
     );
   }
 }
@@ -472,7 +477,7 @@ class _MobileHeroCarouselState extends State<_MobileHeroCarousel> {
     return Column(
       children: [
         SizedBox(
-          height: 158,
+          height: 174,
           child: PageView.builder(
             controller: _pageController,
             itemCount: cards.length,
@@ -649,23 +654,34 @@ class _DecemberWrappedBanner extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFC9CD8D),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: const Text(
-                    'Ver Wrapped',
-                    style: TextStyle(
+                const SizedBox(width: 10),
+                if (MediaQuery.sizeOf(context).width >= 380)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFC9CD8D),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Text(
+                      'Ver Wrapped',
+                      style: TextStyle(
+                        color: Color(0xFF23140A),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  )
+                else
+                  const CircleAvatar(
+                    radius: 18,
+                    backgroundColor: Color(0xFFC9CD8D),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 18,
                       color: Color(0xFF23140A),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12.5,
                     ),
                   ),
-                ),
               ],
             ),
           ),

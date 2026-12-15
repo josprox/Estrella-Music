@@ -254,6 +254,17 @@ class _SlidingUpPanelState extends State<SlidingUpPanel>
   }
 
   @override
+  void didUpdateWidget(covariant SlidingUpPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller?._removeState(this);
+      widget.controller?._addState(this);
+    } else if (widget.controller != null && !widget.controller!.isAttached) {
+      widget.controller!._addState(this);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) => Stack(
@@ -268,7 +279,10 @@ class _SlidingUpPanelState extends State<SlidingUpPanel>
                   builder: (context, child) {
                     return Positioned(
                       top: widget.parallaxEnabled ? _getParallax() : 0.0,
-                      child: child ?? const SizedBox(),
+                      child: IgnorePointer(
+                        ignoring: _ac.value > 0.05,
+                        child: child ?? const SizedBox(),
+                      ),
                     );
                   },
                   child: SizedBox(

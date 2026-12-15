@@ -18,8 +18,6 @@ class SearchResultScreenBN extends StatelessWidget {
     final SearchResultScreenController searchResScrController =
         Get.find<SearchResultScreenController>();
     final isDesktopLayout = AppLayout.isExpanded(context);
-    final topPadding =
-        isDesktopLayout ? 18.0 : (context.isLandscape ? 50.0 : 80.0);
 
     return Scaffold(
       backgroundColor: isDesktopLayout ? Colors.transparent : null,
@@ -27,9 +25,11 @@ class SearchResultScreenBN extends StatelessWidget {
         children: [
           if (!isDesktopLayout)
             NebulaBackground(seedString: searchResScrController.queryString),
-          Padding(
-            padding: EdgeInsets.only(top: topPadding),
-            child: Column(
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: EdgeInsets.only(top: isDesktopLayout ? 18.0 : 8.0),
+              child: Column(
               children: [
                 Padding(
                   padding: EdgeInsets.symmetric(
@@ -57,6 +57,8 @@ class SearchResultScreenBN extends StatelessWidget {
                           children: [
                             Text(
                               S.current.searchRes,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: isDesktopLayout
                                   ? Theme.of(context)
                                       .textTheme
@@ -67,6 +69,8 @@ class SearchResultScreenBN extends StatelessWidget {
                             Obx(
                               () => Text(
                                 "${S.current.for1} \"${searchResScrController.queryString.value}\"",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context)
                                     .textTheme
                                     .bodyMedium
@@ -91,7 +95,7 @@ class SearchResultScreenBN extends StatelessWidget {
                     return const SizedBox.shrink();
                   }
                   return SizedBox(
-                    height: 40,
+                    height: 46,
                     child: ListView.builder(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       scrollDirection: Axis.horizontal,
@@ -180,6 +184,7 @@ class SearchResultScreenBN extends StatelessWidget {
                   }),
                 )
               ],
+            ),
             ),
           ),
         ],

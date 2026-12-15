@@ -120,7 +120,7 @@ class SongListTile extends StatelessWidget with RemoveSongFromPlaylistMixin {
                     borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                   ),
                   contentPadding: const EdgeInsets.only(
-                      top: 0, left: AppSpacing.md, right: AppSpacing.xl),
+                      top: 0, left: AppSpacing.md, right: AppSpacing.xs),
                 leading: thumbReplacementWithIndex
                     ? SizedBox(
                         width: 28,
@@ -172,38 +172,36 @@ class SongListTile extends StatelessWidget with RemoveSongFromPlaylistMixin {
                   ),
                 ),
                 subtitle: Text(
-                  '${song.artist}',
+                  song.artist ?? '',
                   maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: tt.bodySmall,
                 ),
-                trailing: SizedBox(
-                  width: 80,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (isPlaylistOrAlbum && isPlaying)
-                            Icon(
-                              Icons.equalizer_rounded,
-                              size: AppSpacing.iconSm,
-                              color: cs.primary,
-                            ),
-                          Text(
-                            song.extras!['length'] ?? '',
-                            style: tt.bodySmall,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (isPlaylistOrAlbum && isPlaying)
+                          Icon(
+                            Icons.equalizer_rounded,
+                            size: AppSpacing.iconSm,
+                            color: cs.primary,
                           ),
-                        ],
-                      ),
-                      IconButton(
-                        splashRadius: 20,
-                        onPressed: () => _openInfoSheet(
-                            context, playerController, playlist),
-                        icon: const Icon(Icons.more_vert_rounded, size: 18),
-                      ),
-                    ],
-                  ),
+                        Text(
+                          song.extras?['length']?.toString() ?? '',
+                          style: tt.bodySmall,
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      splashRadius: 20,
+                      onPressed: () =>
+                          _openInfoSheet(context, playerController, playlist),
+                      icon: const Icon(Icons.more_vert_rounded, size: 18),
+                    ),
+                  ],
                 ),
               ),
             ),

@@ -25,9 +25,11 @@ class Player extends StatelessWidget {
     return Scaffold(
       /// SlidingUpPanel is used to create a panel that can slide up and down
       /// It is used to show the current queue panel in mobile
-      body: Obx(() {
-        final isQueuePanelOpened = playerController.isQueuePanelOpened.value;
-        return SlidingUpPanel(
+      body: Stack(
+        children: [
+          Obx(() {
+            final isQueuePanelOpened = playerController.isQueuePanelOpened.value;
+            return SlidingUpPanel(
           boxShadow: const [],
           minHeight: 0,
           maxHeight: GetPlatform.isDesktop ? size.height : size.height * 0.85,
@@ -231,6 +233,23 @@ class Player extends StatelessWidget {
           body: StandardPlayer(mainScrollController: mainScrollController),
         );
       }),
+          if (!GetPlatform.isDesktop)
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 24,
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onHorizontalDragEnd: (details) {
+                  if ((details.primaryVelocity ?? 0) > 250) {
+                    playerController.dismissPlayerOverlayIfOpen();
+                  }
+                },
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -55,6 +55,15 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> with WindowListener {
       _openSearchModal();
       return true;
     }
+    if (event.logicalKey == LogicalKeyboardKey.escape &&
+        !_isSearchModalOpen &&
+        Get.isRegistered<PlayerController>()) {
+      final playerController = Get.find<PlayerController>();
+      if (playerController.hasOpenPlayerOverlay) {
+        playerController.dismissPlayerOverlayIfOpen();
+        return true;
+      }
+    }
     if (HardwareKeyboard.instance.isAltPressed) {
       if (event.logicalKey == LogicalKeyboardKey.arrowLeft) {
         ScreenNavigationHistory.goBack();
@@ -165,18 +174,29 @@ class _DesktopTitleBarState extends State<DesktopTitleBar> with WindowListener {
                     ),
                     if (hasHome) ...[
                       const SizedBox(width: 10),
-                      Obx(() => _TitleBarIconButton(
-                            icon: Icons.arrow_back_rounded,
-                            tooltip: MaterialLocalizations.of(context)
-                                .backButtonTooltip,
-                            enabled: ScreenNavigationHistory.canGoBack.value,
-                            onPressed: ScreenNavigationHistory.goBack,
-                          )),
+                      Obx(() {
+                        final hasPlayerOverlay =
+                            Get.isRegistered<PlayerController>() &&
+                                Get.find<PlayerController>()
+                                    .hasOpenPlayerOverlay;
+                        return _TitleBarIconButton(
+                          icon: Icons.arrow_back_rounded,
+                          tooltip: MaterialLocalizations.of(context)
+                              .backButtonTooltip,
+                          enabled: ScreenNavigationHistory.canGoBack.value ||
+                              hasPlayerOverlay,
+                          onPressed: () {
+                            ScreenNavigationHistory.goBack();
+                          },
+                        );
+                      }),
                       Obx(() => _TitleBarIconButton(
                             icon: Icons.arrow_forward_rounded,
                             tooltip: 'Adelante',
                             enabled: ScreenNavigationHistory.canGoForward.value,
-                            onPressed: ScreenNavigationHistory.goForward,
+                            onPressed: () {
+                              ScreenNavigationHistory.goForward();
+                            },
                           )),
                     ],
                   ],

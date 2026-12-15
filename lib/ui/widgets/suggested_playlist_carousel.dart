@@ -71,7 +71,9 @@ class _SuggestedPlaylistCarouselState extends State<SuggestedPlaylistCarousel> {
             SizedBox(
               height: 230,
               child: CarouselView.weighted(
-                flexWeights: const [3, 2, 1],
+                flexWeights: MediaQuery.sizeOf(context).width < 400
+                    ? const [4, 2]
+                    : const [3, 2, 1],
                 itemSnapping: true,
                 // CarouselView owns the tap gesture while it is settling, so
                 // dispatch playback here instead of relying only on InkWell.
@@ -150,16 +152,10 @@ class _SuggestedTrackCardState extends State<_SuggestedTrackCard> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Hero(
-                  tag: 'suggested-${widget.song.id}',
-                  // These cards are wider than regular list artwork. Do not use
-                  // ImageWidget's 140px list cache variant or the cover looks
-                  // soft while the selected card expands.
-                  child: ImageWidget(
-                    song: widget.song,
-                    size: 240,
-                    isPlayerArtImage: true,
-                  ),
+                ImageWidget(
+                  song: widget.song,
+                  size: 240,
+                  isPlayerArtImage: true,
                 ),
                 DecoratedBox(
                   decoration: BoxDecoration(

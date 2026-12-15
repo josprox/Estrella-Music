@@ -160,19 +160,28 @@ class SortWidget extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Padding(
-                      padding: EdgeInsets.only(left: titleLeftPadding),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(itemCountTitle),
-                          if (itemIcon != null)
-                            Icon(
-                              itemIcon!,
-                              size: 15,
-                              color: Theme.of(context).colorScheme.secondary,
-                            )
-                        ],
+                    Flexible(
+                      child: Padding(
+                        padding: EdgeInsets.only(left: titleLeftPadding),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                itemCountTitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (itemIcon != null)
+                              Icon(
+                                itemIcon!,
+                                size: 15,
+                                color: Theme.of(context).colorScheme.secondary,
+                              )
+                          ],
+                        ),
                       ),
                     ),
                     Obx(
@@ -238,7 +247,7 @@ class SortWidget extends StatelessWidget {
                       ),
                     if (isAdditionalOperationRequired)
                       PopupMenuButton(
-                        child: const Icon(
+                        icon: const Icon(
                           Icons.more_vert,
                           size: 20,
                         ),
@@ -285,7 +294,7 @@ class SortWidget extends StatelessWidget {
               if (controller.isSearchingEnabled.value)
                 Container(
                   height: 40,
-                  padding: const EdgeInsets.only(left: 5, right: 20),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   // color:
                   //     Theme.of(context).scaffoldBackgroundColor.withAlpha(125),
                   child: ColoredBox(

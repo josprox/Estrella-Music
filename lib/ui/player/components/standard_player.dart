@@ -59,7 +59,8 @@ class _StandardPlayerContent extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final botPad = MediaQuery.of(context).padding.bottom;
-    final artSize = (size.width * 0.82).clamp(240.0, 400.0);
+    final maxArtForHeight = (size.height * 0.36).clamp(180.0, 340.0);
+    final artSize = (size.width * 0.78).clamp(180.0, maxArtForHeight);
     final isWide = size.width > 800;
 
     return Obx(
@@ -166,7 +167,7 @@ class _StandardPlayerContent extends StatelessWidget {
                 // Lyrics card
                 _LyricsCard(
                     ctrl: ctrl, colorScheme: colorScheme, textTheme: textTheme),
-                SizedBox(height: botPad + 64),
+                const SizedBox(height: 40),
               ],
             ),
           ),
@@ -877,7 +878,7 @@ class _SecondaryActions extends StatelessWidget {
         // Add to playlist (Only shown on Mobile)
         if (!isDesktop)
           _SecondaryButton(
-            icon: Icons.playlist_add_rounded,
+            icon: Icons.queue_music_rounded,
             label: S.current.upNext,
             colorScheme: colorScheme,
             onTap: () => ctrl.openQueueModal(context),
@@ -943,10 +944,13 @@ class _SecondaryActions extends StatelessWidget {
                   width: 1,
                 ),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+              child: SafeArea(
+                top: false,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                   // Pull handle
                   Center(
                     child: Container(
@@ -965,13 +969,17 @@ class _SecondaryActions extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        settingsCtrl.supportsPlaybackPitch
-                            ? S.current.speedAndPitch
-                            : S.current.playbackSpeed,
-                        style: textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w900,
-                          color: colorScheme.onSurface,
+                      Expanded(
+                        child: Text(
+                          settingsCtrl.supportsPlaybackPitch
+                              ? S.current.speedAndPitch
+                              : S.current.playbackSpeed,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w900,
+                            color: colorScheme.onSurface,
+                          ),
                         ),
                       ),
                       TextButton.icon(
@@ -1173,7 +1181,9 @@ class _SecondaryActions extends StatelessWidget {
                         )),
                   ],
                   const SizedBox(height: 32),
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -1249,12 +1259,16 @@ class _LyricsCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  S.current.lyrics.toUpperCase(),
-                  style: textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onPrimaryContainer,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 2,
+                Expanded(
+                  child: Text(
+                    S.current.lyrics.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelLarge?.copyWith(
+                      color: colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2,
+                    ),
                   ),
                 ),
                 Row(

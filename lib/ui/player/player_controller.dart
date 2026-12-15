@@ -24,6 +24,7 @@ import 'package:estrella_music/utils/helpers/helper.dart';
 import 'package:estrella_music/ui/utils/theme_controller.dart';
 import '/models/media_item_builder.dart';
 import 'package:estrella_music/ui/screens/Home/home_screen_controller.dart';
+import 'package:estrella_music/ui/utils/player_overlay_route_guard.dart';
 import 'package:estrella_music/ui/widgets/sliding_up_panel.dart';
 import '/models/durationstate.dart';
 import 'package:estrella_music/music_provider/music_catalog_service.dart';
@@ -148,6 +149,10 @@ class PlayerController extends GetxController
     _listenForPlaylistChange();
     _listenForKeyboardActivity();
     _setInitLyricsMode();
+    PlayerOverlayRouteGuard.onBlockedPopAttempt = () {
+      dismissPlayerOverlayIfOpen();
+    };
+    ever<bool>(isQueuePanelOpened, (_) => _syncNestedRouteGuard());
     final appPrefs = SqliteStore.box("AppPrefs");
     isLoopModeEnabled.value = appPrefs.get("isLoopModeEnabled") ?? false;
     isShuffleModeEnabled.value = appPrefs.get("isShuffleModeEnabled") ?? false;
@@ -195,6 +200,7 @@ class PlayerController extends GetxController
 
   void panellistener(double x) {
     panelPosition.value = x;
+    _syncNestedRouteGuard();
     if (x >= 0 && x <= 0.2) {
       playerPaneOpacity.value = 1 - (x * 5);
       isPlayerpanelTopVisible.value = true;
@@ -213,6 +219,66 @@ class PlayerController extends GetxController
         updateMinHeight();
       }
     }
+  }
+
+  void _syncNestedRouteGuard() {
+    final isOverlayOpen = panelPosition.value > 0.05 ||
+        isQueuePanelOpened.value ||
+        (playerPanelController.isAttached &&
+            (playerPanelController.isPanelOpen ||
+                playerPanelController.panelPosition > 0.05)) ||
+        (queuePanelController.isAttached &&
+            (queuePanelController.isPanelOpen ||
+                queuePanelController.panelPosition > 0.05));
+    PlayerOverlayRouteGuard.setOverlayOpen(isOverlayOpen);
+  }
+
+  /// Returns `true` when any player-level overlay (end drawer, Up-Next queue
+  /// panel, or full-screen player) is currently open or partially expanded.
+  /// Safe to read inside `Obx`.
+  bool get hasOpenPlayerOverlay {
+    final isPlayerExpanded = panelPosition.value > 0.05 ||
+        (playerPanelController.isAttached &&
+            (playerPanelController.isPanelOpen ||
+                playerPanelController.panelPosition > 0.05));
+    final isQueueExpanded = isQueuePanelOpened.value ||
+        (queuePanelController.isAttached &&
+            (queuePanelController.isPanelOpen ||
+                queuePanelController.panelPosition > 0.05));
+    final isDrawerOpen = homeScaffoldkey.currentState?.isEndDrawerOpen ?? false;
+    return isDrawerOpen || isQueueExpanded || isPlayerExpanded;
+  }
+
+  /// Centralized back-navigation guard for all player overlays across every
+  /// screen (Home, Artists, Albums, Playlists, Search, Settings, etc.).
+  ///
+  /// Returns `true` if an overlay was dismissed so callers must NOT pop the
+  /// underlying route behind the player.
+  Future<bool> dismissPlayerOverlayIfOpen() async {
+    final scaffoldState = homeScaffoldkey.currentState;
+    if (scaffoldState != null && scaffoldState.isEndDrawerOpen) {
+      scaffoldState.closeEndDrawer();
+      return true;
+    }
+
+    if (queuePanelController.isAttached &&
+        (queuePanelController.isPanelOpen ||
+            queuePanelController.panelPosition > 0.05 ||
+            isQueuePanelOpened.value)) {
+      await queuePanelController.close();
+      isQueuePanelOpened.value = false;
+      return true;
+    }
+
+    if (playerPanelController.isAttached &&
+        (playerPanelController.isPanelOpen ||
+            playerPanelController.panelPosition > 0.05 ||
+            panelPosition.value > 0.05)) {
+      await playerPanelController.close();
+      return true;
+    }
+
+    return false;
   }
 
   void _listenForKeyboardActivity() {
@@ -949,6 +1015,9 @@ class PlayerController extends GetxController
     await pause();
     isPlayerVisible.value = false;
     playerPanelMinHeight.value = 0.0;
+    panelPosition.value = 0.0;
+    isQueuePanelOpened.value = false;
+    _syncNestedRouteGuard();
     DiscordRpcService().clearPresence();
   }
 
