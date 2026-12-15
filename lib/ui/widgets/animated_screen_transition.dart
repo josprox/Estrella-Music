@@ -15,7 +15,8 @@ class AnimatedScreenTransition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) return child;
+    final surface = Theme.of(context).colorScheme.surface;
+    if (!enabled) return ColoredBox(color: surface, child: child);
     Tween<Offset> forwardTween;
     Tween<Offset> reverseTween;
     if (horizontalTransition) {
@@ -33,27 +34,29 @@ class AnimatedScreenTransition extends StatelessWidget {
           ? Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
           : Tween<Offset>(begin: const Offset(0, -1), end: Offset.zero);
     }
-    return PageTransitionSwitcher(
-      duration: horizontalTransition
-          ? const Duration(milliseconds: 400)
-          : const Duration(milliseconds: 450),
-      transitionBuilder: (child, primaryAnimation, secondaryAnimation) {
-        return DualTransitionBuilder(
-          animation: primaryAnimation,
-          forwardBuilder: (context, animation, child) => SlideTransition(
-            position: forwardTween.animate(CurvedAnimation(
-                parent: primaryAnimation, curve: Curves.easeOutCubic)),
-            child: child,
-          ),
-          reverseBuilder: (context, animation, child) => SlideTransition(
-            position: reverseTween.animate(CurvedAnimation(
-                parent: secondaryAnimation, curve: Curves.easeOutCubic)),
-            child: child,
-          ),
-          child: child,
-        );
-      },
-      child: child,
+    return ColoredBox(
+      color: surface,
+      child: PageTransitionSwitcher(
+        duration: horizontalTransition
+            ? const Duration(milliseconds: 400)
+            : const Duration(milliseconds: 450),
+        transitionBuilder: (child, primaryAnimation, secondaryAnimation) {
+          // Move both tabs together so the incoming tab fills the space
+          // vacated by the outgoing tab throughout the slide.
+          return SlideTransition(
+            position: forwardTween
+                .chain(CurveTween(curve: Curves.easeOutCubic))
+                .animate(secondaryAnimation),
+            child: SlideTransition(
+              position: reverseTween
+                  .chain(CurveTween(curve: Curves.easeOutCubic))
+                  .animate(primaryAnimation),
+              child: ColoredBox(color: surface, child: child),
+            ),
+          );
+        },
+        child: child,
+      ),
     );
   }
 }

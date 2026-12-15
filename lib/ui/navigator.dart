@@ -29,6 +29,21 @@ class ScreenNavigationSetup {
   static const playlistScreen = '/playlistScreen';
 }
 
+GetPageRoute<dynamic> _screenRoute({
+  required Widget Function() page,
+  required RouteSettings settings,
+}) {
+  return GetPageRoute<dynamic>(
+    settings: settings,
+    page: () => Builder(
+      builder: (context) => ColoredBox(
+        color: Theme.of(context).colorScheme.surface,
+        child: page(),
+      ),
+    ),
+  );
+}
+
 class _HistoryRouteEntry {
   _HistoryRouteEntry({
     required this.settings,
@@ -209,12 +224,12 @@ class ScreenNavigation extends StatelessWidget {
           Get.routing.args = settings.arguments;
           switch (settings.name) {
             case ScreenNavigationSetup.homeScreen:
-              return GetPageRoute(
+              return _screenRoute(
                   page: () => const HomeScreen(), settings: settings);
 
             case ScreenNavigationSetup.albumScreen:
               final id = (settings.arguments as (Album?, String)).$2;
-              return GetPageRoute(
+              return _screenRoute(
                   page: () => AlbumScreen(
                         key: Key(id),
                       ),
@@ -222,31 +237,31 @@ class ScreenNavigation extends StatelessWidget {
 
             case ScreenNavigationSetup.playlistScreen:
               final id = (settings.arguments as List)[1] as String;
-              return GetPageRoute(
+              return _screenRoute(
                   page: () => PlaylistScreen(
                         key: Key(id),
                       ),
                   settings: settings);
 
             case ScreenNavigationSetup.searchScreen:
-              return GetPageRoute(
+              return _screenRoute(
                   page: () => const SearchScreen(), settings: settings);
 
             case ScreenNavigationSetup.searchResultScreen:
-              return GetPageRoute(
+              return _screenRoute(
                   page: () => const SearchResultScreen(), settings: settings);
 
             case ScreenNavigationSetup.artistScreen:
               final args = settings.arguments as List;
               final id = args[0] ? args[1] : (args[1] as Artist).browseId;
-              return GetPageRoute(
+              return _screenRoute(
                   page: () => ArtistScreen(
                         key: Key(id),
                       ),
                   settings: settings);
 
             case ScreenNavigationSetup.artistContentListScreen:
-              return GetPageRoute(
+              return _screenRoute(
                   page: () => const ArtistContentListScreen(),
                   settings: settings);
 

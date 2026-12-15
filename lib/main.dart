@@ -129,7 +129,7 @@ Future<void> main() async {
   await musicDatabase.initialize();
   final appPrefs = await SqliteStore.openBox('AppPrefs');
 
-  // Initialize Background Backup (Android/iOS only — workmanager has no desktop implementation)
+  // Initialize Background Backup (Android/iOS only â€” workmanager has no desktop implementation)
   if (GetPlatform.isAndroid || GetPlatform.isIOS) {
     Workmanager().initialize(
       callbackDispatcher,
@@ -215,6 +215,8 @@ class MyApp extends StatelessWidget {
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     return GetMaterialApp(
         title: 'Estrella Music',
+        defaultTransition: Transition.fadeIn,
+        transitionDuration: const Duration(milliseconds: 180),
         home: const PermissionConsentGate(child: AuthGate()),
         debugShowCheckedModeBanner: false,
         localizationsDelegates: const [
@@ -296,14 +298,16 @@ class MyApp extends StatelessWidget {
                       child: AnimatedTheme(
                           duration: const Duration(milliseconds: 700),
                           data: controller.themedata.value!,
-                          child: GetPlatform.isDesktop
+                          child: ColoredBox(
+                            color: controller.themedata.value!.colorScheme.surface,
+                            child: GetPlatform.isDesktop
                               ? Column(
                                   children: [
                                     const DesktopTitleBar(),
                                     Expanded(child: child!),
                                   ],
                                 )
-                              : child!),
+                              : child!)),
                     ),
                   ),
                   GestureDetector(

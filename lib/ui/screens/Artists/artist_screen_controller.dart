@@ -1,3 +1,4 @@
+import 'artist_credit_matcher.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
@@ -200,27 +201,14 @@ class ArtistScreenController extends GetxController
   Future<void> _loadOfflineDownloadedSongs() async {
     try {
       final dlBox = SqliteStore.box('SongDownloads');
-      final artistName = _artistNameHint().toLowerCase();
+      final artistName = _artistNameHint();
       if (artistName.isEmpty) return;
+      final matcher = ArtistCreditMatcher(artistName);
 
       final List<MediaItem> songs = [];
       for (final value in dlBox.values) {
         if (value is! Map) continue;
-        // Check artist field
-        final artist = (value['artist'] as String?)?.toLowerCase() ?? '';
-        // Check artists list
-        final artistsList = value['extras']?['artists'] as List?;
-        bool matches = artist.contains(artistName);
-        if (!matches && artistsList != null) {
-          for (final a in artistsList) {
-            final name = (a['name'] as String?)?.toLowerCase() ?? '';
-            if (name.contains(artistName)) {
-              matches = true;
-              break;
-            }
-          }
-        }
-        if (matches) {
+        if (matcher.matches(value)) {
           final item = MediaItemBuilder.fromJson(value);
           songs.add(item);
         }
@@ -334,26 +322,14 @@ class ArtistScreenController extends GetxController
   Future<void> _loadLikedSongsOfArtist() async {
     try {
       final box = SqliteStore.box("LIBFAV");
-      final artistName = artist_.name.toLowerCase();
+      final matcher = ArtistCreditMatcher(artist_.name);
 
       // Optimize: filter and map in a single pass without constructing full MediaItem for every item
       final List<MediaItem> filtered = [];
       for (final e in box.values) {
         if (e is! Map) continue;
 
-        bool matches = false;
-        final artistsList = e['artists'] as List?;
-        if (artistsList != null) {
-          for (final a in artistsList) {
-            final name = (a['name'] as String?)?.toLowerCase() ?? '';
-            if (name.contains(artistName)) {
-              matches = true;
-              break;
-            }
-          }
-        }
-
-        if (matches) {
+        if (matcher.matches(e)) {
           filtered.add(MediaItemBuilder.fromJson(e));
         }
       }
