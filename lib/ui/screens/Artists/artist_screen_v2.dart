@@ -63,7 +63,7 @@ class ArtistScreenBN extends StatelessWidget {
               ? List.generate(
                   5,
                   (index) => const Center(
-                        child: LoadingIndicator(),
+                        child: AppLoadingIndicator(),
                       ))
               : [
                   AboutArtist(
@@ -78,7 +78,7 @@ class ArtistScreenBN extends StatelessWidget {
                           artistScreenController
                                   .navigationRailCurrentIndex.value !=
                               0) {
-                        return const Center(child: LoadingIndicator());
+                        return const Center(child: AppLoadingIndicator());
                       }
                       return Padding(
                         padding: const EdgeInsets.only(left: 15.0, right: 5),

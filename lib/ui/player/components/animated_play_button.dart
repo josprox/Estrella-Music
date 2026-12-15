@@ -59,7 +59,7 @@ class _AnimatedPlayButtonState extends State<AnimatedPlayButton>
           isPlaying ? controller.pause() : controller.play();
         },
         icon: isLoading
-            ? LoadingIndicator(
+            ? AppLoadingIndicator(
                 dimension: widget.iconSize * 0.55,
               )
             : AnimatedIcon(

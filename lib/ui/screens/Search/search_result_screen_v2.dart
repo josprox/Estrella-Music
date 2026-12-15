@@ -179,7 +179,7 @@ class SearchResultScreenBN extends StatelessWidget {
                         .isResultContentFetced.isTrue) {
                       return const ResultWidget(isv2Used: true);
                     } else {
-                      return const Center(child: LoadingIndicator());
+                      return const Center(child: AppLoadingIndicator());
                     }
                   }),
                 )

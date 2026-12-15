@@ -270,7 +270,7 @@ mixin ProcessLink {
     showDialog<void>(
       context: context,
       builder: (_) => const Center(
-        child: LoadingIndicator(strokeWidth: 5),
+        child: AppLoadingIndicator(strokeWidth: 5),
       ),
       barrierDismissible: false,
     );

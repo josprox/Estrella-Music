@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:estrella_music/utils/local_directory_picker.dart';
 
 import 'package:estrella_music/music_provider/music_provider_manager.dart';
 import 'package:estrella_music/profiles/music_profile.dart';
@@ -243,8 +243,7 @@ class _ManageProfilesDialog extends StatelessWidget {
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final selected =
-                          await FilePicker.getDirectoryPath();
+                      final selected = await pickLocalDirectoryPath();
                       if (selected != null) {
                         setState(() => libraryFolder = selected);
                       }

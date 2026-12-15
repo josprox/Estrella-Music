@@ -56,7 +56,7 @@ class SongDownloadButton extends StatelessWidget {
                                   fontSize: 10, fontWeight: FontWeight.bold),
                         ),
                       ),
-                      LoadingIndicator(
+                      AppLoadingIndicator(
                         dimension: 30,
                         strokeWidth: 4,
                         value: (downloader.songProgressMap[song.id] ?? 0) / 100,
@@ -64,7 +64,7 @@ class SongDownloadButton extends StatelessWidget {
                     ],
                   ))
               : downloader.songQueue.contains(song)
-                  ? const LoadingIndicator()
+                  ? const AppLoadingIndicator()
                   : IconButton(
                       icon: Icon(
                         Icons.download,

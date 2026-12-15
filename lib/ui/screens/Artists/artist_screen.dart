@@ -65,7 +65,7 @@ class _SpotifyArtistScreen extends StatelessWidget {
           : Theme.of(context).colorScheme.surface,
       body: Obx(() {
         if (ctrl.isArtistContentFetced.isFalse) {
-          return const Center(child: LoadingIndicator());
+          return const Center(child: AppLoadingIndicator());
         }
 
         // â”€â”€ Offline mode â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -119,7 +119,7 @@ class _SpotifyArtistScreen extends StatelessWidget {
                                   .colorScheme
                                   .onSurface
                                   .withAlpha(26),
-                              child: const Center(child: LoadingIndicator()),
+                              child: const Center(child: AppLoadingIndicator()),
                             ),
                             errorWidget: (_, __, ___) => Container(
                               color: Theme.of(context)
@@ -972,7 +972,7 @@ class _SpotifyArtistScreen extends StatelessWidget {
                                         .onSurface
                                         .withAlpha(26),
                                     child:
-                                        const Center(child: LoadingIndicator()),
+                                        const Center(child: AppLoadingIndicator()),
                                   ),
                                   errorWidget: (_, __, ___) => Container(
                                     color: Theme.of(context)

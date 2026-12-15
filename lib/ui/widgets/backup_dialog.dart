@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:estrella_music/utils/local_directory_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
@@ -46,7 +46,7 @@ class BackupDialog extends StatelessWidget {
                     children: [
                       Obx(() => (backupDialogController.scanning.isTrue ||
                               backupDialogController.backupRunning.isTrue)
-                          ? const LoadingIndicator()
+                          ? const AppLoadingIndicator()
                           : const SizedBox.shrink()),
                       const SizedBox(
                         height: 10,
@@ -149,8 +149,9 @@ class BackupDialogController extends GetxController {
         return;
       }
 
-      pickedFolderPath = await FilePicker
-          .getDirectoryPath(dialogTitle: S.current.backup_select_folder_dialog);
+      pickedFolderPath = await pickLocalDirectoryPath(
+        dialogTitle: S.current.backup_select_folder_dialog,
+      );
       if (pickedFolderPath == null ||
           pickedFolderPath.isEmpty ||
           pickedFolderPath == '/') {

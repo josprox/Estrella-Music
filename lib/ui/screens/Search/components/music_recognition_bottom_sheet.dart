@@ -312,7 +312,7 @@ class _MusicRecognitionBottomSheetState
           width: 120,
           height: 120,
           child: Center(
-            child: LoadingIndicator(),
+            child: AppLoadingIndicator(),
           ),
         ),
         const SizedBox(height: 40),

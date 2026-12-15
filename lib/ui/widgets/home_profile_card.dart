@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:estrella_music/utils/local_directory_picker.dart';
 import 'package:estrella_music/music_provider/music_provider_manager.dart';
 import 'package:estrella_music/profiles/profile_manager.dart';
 import 'package:estrella_music/ui/profiles/profile_switcher.dart';
@@ -296,8 +296,7 @@ class HomeProfileCard extends StatelessWidget {
                     const SizedBox(height: 14),
                     OutlinedButton.icon(
                       onPressed: () async {
-                        final selected =
-                            await FilePicker.getDirectoryPath();
+                        final selected = await pickLocalDirectoryPath();
                         if (selected != null) {
                           setState(() => folder = selected);
                         }

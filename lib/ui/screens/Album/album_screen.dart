@@ -330,7 +330,7 @@ class AlbumScreen extends StatelessWidget {
                                                                                 FontWeight.bold))),
                                                             const Center(
                                                                 child:
-                                                                    LoadingIndicator(
+                                                                    AppLoadingIndicator(
                                                               dimension: 30,
                                                             ))
                                                           ],
@@ -347,7 +347,7 @@ class AlbumScreen extends StatelessWidget {
                                                                 )),
                                                                 Center(
                                                                     child:
-                                                                        LoadingIndicator(
+                                                                        AppLoadingIndicator(
                                                                   dimension: 30,
                                                                 ))
                                                               ],
@@ -428,7 +428,7 @@ class AlbumScreen extends StatelessWidget {
                                   child: Center(
                                     child:
                                         albumController.isContentFetched.isFalse
-                                            ? const LoadingIndicator()
+                                            ? const AppLoadingIndicator()
                                             : Text(
                                                 S.current.emptyPlaylist,
                                                 style: Theme.of(context)

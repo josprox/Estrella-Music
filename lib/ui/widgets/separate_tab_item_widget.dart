@@ -100,7 +100,7 @@ class SeparateTabItemWidget extends StatelessWidget {
                           mode: artistController.additionalOperationMode.value,
                           screenController: artistController,
                         )))
-                  : const Expanded(child: Center(child: LoadingIndicator())))
+                  : const Expanded(child: Center(child: AppLoadingIndicator())))
               : ListWidget(
                   items,
                   title,

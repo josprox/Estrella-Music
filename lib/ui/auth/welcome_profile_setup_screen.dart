@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:estrella_music/utils/local_directory_picker.dart';
 import 'package:estrella_music/services/storage/sqlite_store.dart';
 import 'package:estrella_music/services/sync/sync_service.dart';
 import 'package:estrella_music/music_provider/music_provider_manager.dart';
@@ -381,8 +381,7 @@ class _WelcomeProfileSetupScreenState extends State<WelcomeProfileSetupScreen> {
                           const SizedBox(height: 14),
                           OutlinedButton.icon(
                             onPressed: () async {
-                              final folder =
-                                  await FilePicker.getDirectoryPath();
+                              final folder = await pickLocalDirectoryPath();
                               if (folder != null) {
                                 setState(() => _customFolder = folder);
                               }

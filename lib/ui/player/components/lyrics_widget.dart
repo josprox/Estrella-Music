@@ -105,7 +105,7 @@ class _LyricsWidgetState extends State<LyricsWidget> {
     final playerController = Get.find<PlayerController>();
     return Obx(() {
       if (playerController.isLyricsLoading.isTrue) {
-        return const Center(child: LoadingIndicator());
+        return const Center(child: AppLoadingIndicator());
       }
 
       final synced = playerController.lyrics['synced'].toString();

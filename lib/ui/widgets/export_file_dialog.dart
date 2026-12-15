@@ -59,7 +59,7 @@ class ExportFileDialog extends StatelessWidget {
                                       mainAxisAlignment:
                                           MainAxisAlignment.center,
                                       children: [
-                                        const LoadingIndicator(),
+                                        const AppLoadingIndicator(),
                                         const SizedBox(
                                           height: 10,
                                         ),

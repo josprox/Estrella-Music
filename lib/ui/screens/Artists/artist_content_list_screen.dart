@@ -129,7 +129,7 @@ class ArtistContentListScreen extends StatelessWidget {
       ),
       body: Obx(() {
         if (controller.isLoading.value) {
-          return const Center(child: LoadingIndicator());
+          return const Center(child: AppLoadingIndicator());
         }
 
         return ListView.builder(
@@ -141,7 +141,7 @@ class ArtistContentListScreen extends StatelessWidget {
             if (index == controller.items.length) {
               return const Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
-                child: Center(child: LoadingIndicator()),
+                child: Center(child: AppLoadingIndicator()),
               );
             }
 

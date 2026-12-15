@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:estrella_music/utils/local_directory_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:get/get.dart';
 import 'package:estrella_music/services/auth/auth_service.dart';
@@ -215,8 +215,9 @@ class SettingsScreenController extends GetxController {
       return;
     }
 
-    final String? pickedFolderPath = await FilePicker
-        .getDirectoryPath(dialogTitle: "Select export file folder");
+    final String? pickedFolderPath = await pickLocalDirectoryPath(
+      dialogTitle: "Select export file folder",
+    );
     if (pickedFolderPath == '/' || pickedFolderPath == null) {
       return;
     }
@@ -230,8 +231,9 @@ class SettingsScreenController extends GetxController {
       return;
     }
 
-    final String? pickedFolderPath = await FilePicker
-        .getDirectoryPath(dialogTitle: "Select downloads folder");
+    final String? pickedFolderPath = await pickLocalDirectoryPath(
+      dialogTitle: "Select downloads folder",
+    );
     if (pickedFolderPath == '/' || pickedFolderPath == null) {
       return;
     }

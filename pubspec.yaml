@@ -32,23 +32,23 @@ dependencies:
   google_nav_bar: ^5.0.7
   flutter_animate: ^4.5.2
   app_links: ^7.2.2
-  archive: ^4.6.0
+  archive: ^4.7.1
   audio_service: ^0.18.19
   flutter_foreground_task: ^11.0.3
-  audio_service_mpris: ^0.2.1
+  audio_service_mpris: 1.0.0-beta.4
   audio_video_progress_bar: ^2.0.3
   audiotags: ^1.4.2
   buttons_tabbar: ^2.0.0
-  cached_network_image: ^4.0.7
+  cached_network_image: ^4.1.1
   dio: ^5.11.1
-  file_picker: ^13.3.3
+  file_picker: ^13.6.3
   flutter:
     sdk: flutter
   cupertino_icons: ^2.0.0
-  cupertino_ui: ^1.1.1
-  flutter_dotenv: ^6.0.1
-  firebase_core: ^5.1.0
-  firebase_messaging: ^17.0.1
+  cupertino_ui: ^1.1.8
+  flutter_dotenv: ^6.0.2
+  firebase_core: ^5.3.0
+  firebase_messaging: ^17.2.0
   flutter_keyboard_visibility: ^7.0.1
   flutter_lyric: ^4.1.0
   flutter_slidable: ^5.2.0
@@ -56,8 +56,8 @@ dependencies:
   get: ^4.7.3
   google_fonts: ^9.0.0
   hive: ^2.2.3
-  html: ^0.15.7
-  http: ^1.6.0
+  html: ^0.15.8
+  http: ^1.7.0
   ionicons: ^0.2.3
   android_intent_plus: ^6.1.0
   device_info_plus: ^13.3.0
@@ -71,12 +71,12 @@ dependencies:
   xml: any
   path: ^1.9.1
   path_provider: ^2.1.6
-  permission_handler: ^13.0.2
+  permission_handler: ^13.1.1
   share_plus: ^13.3.1
-  sqlite3: ^3.9.1
+  sqlite3: ^3.9.3
   sqlite3_flutter_libs: ^0.6.0+eol
   package_info_plus: ^10.2.2
-  wakelock_plus: ^1.8.0
+  wakelock_plus: ^1.8.2
   shimmer: ^4.0.0
   sidebar_with_animation:
     git:
@@ -85,10 +85,10 @@ dependencies:
       ref: b53567a42b4ba3793a3cf00d478bdba0ecce33d7
   smtc_windows: ^0.1.3
   restart_app: ^1.10.2
-  tray_manager: ^0.9.0
+  tray_manager: ^0.9.2
   url_launcher: ^6.3.3
   widget_marquee: ^0.0.8
-  window_manager: ^0.7.0
+  window_manager: ^0.7.2
   intl: ^0.20.3
   flutter_localizations:
     sdk: flutter
@@ -96,15 +96,15 @@ dependencies:
   rxdart: any
   media_kit: any
   workmanager: ^0.10.10
-  flutter_local_notifications: ^23.0.1
-  flutter_markdown_plus: ^1.0.12
+  flutter_local_notifications: ^23.1.0
+  flutter_markdown_plus: ^1.1.0
   dynamic_color: ^2.1.0
   record: ^7.2.0
-  rename_app: ^1.6.6
+  rename_app: ^1.6.7
   flutter_native_splash: ^2.4.8
   open_file: ^4.0.0
   shared_preferences: ^2.5.6
-  mobile_scanner: ^7.5.0
+  mobile_scanner: ^7.5.1
 
   material_ui: any
 dev_dependencies:

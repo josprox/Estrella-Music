@@ -432,7 +432,7 @@ class PlaylistScreen extends StatelessWidget with RemoveSongFromPlaylistMixin {
                                                                             FontWeight.bold))),
                                                         const Center(
                                                             child:
-                                                                LoadingIndicator(
+                                                                AppLoadingIndicator(
                                                           dimension: 30,
                                                         ))
                                                       ],
@@ -449,7 +449,7 @@ class PlaylistScreen extends StatelessWidget with RemoveSongFromPlaylistMixin {
                                                             )),
                                                             Center(
                                                                 child:
-                                                                    LoadingIndicator(
+                                                                    AppLoadingIndicator(
                                                               dimension: 30,
                                                             ))
                                                           ],
@@ -684,7 +684,7 @@ class PlaylistScreen extends StatelessWidget with RemoveSongFromPlaylistMixin {
                               child: Center(
                                 child:
                                     playlistController.isContentFetched.isFalse
-                                        ? const LoadingIndicator()
+                                        ? const AppLoadingIndicator()
                                         : Text(
                                             S.current.emptyPlaylist,
                                             style: Theme.of(context)
