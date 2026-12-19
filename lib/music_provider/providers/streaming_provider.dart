@@ -1,3 +1,4 @@
+import '../library_pages.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -74,14 +75,18 @@ class StreamingProvider
   MusicServices? _catalog;
   final Map<String, _CatalogCacheEntry> _catalogCache = {};
   final Map<String, Future<Map<String, dynamic>>> _catalogInFlight = {};
-  _StreamingLibrarySnapshot? _libraryCache;
-  DateTime? _libraryCachedAt;
-  Future<_StreamingLibrarySnapshot>? _libraryInFlight;
+  bool _paged = false;
+  final _libraries = <String, Future<_StreamingLibrarySnapshot>>{};
+  final _loadedAt = <String, DateTime>{};
+
   final Map<String, _PlaybackSourceCacheEntry> _sourceCache = {};
   final Map<String, Future<PlaybackSource>> _sourceInFlight = {};
   Future<void> _serverResolutionTail = Future.value();
 
-  static const _catalogCacheLimit = 64;
+  static const _catalogCacheLimit = 24;
+  final _catalogFailures = <String, DateTime>{};
+  Future<void> _catalogTail = Future.value();
+  int _catalogGeneration = 0;
   static const _libraryCacheTtl = Duration(minutes: 2);
 
   @override
@@ -95,6 +100,7 @@ class StreamingProvider
 
   @override
   Future<void> initialize(MusicProviderContext context) async {
+    if (_profileId != null) await dispose();
     _profileId = context.profileId;
     final configuredUrl = context.settings['serverUrl']?.toString().trim();
     _customServerUrl = (configuredUrl != null && configuredUrl.isNotEmpty)
@@ -112,6 +118,7 @@ class StreamingProvider
     );
     try {
       final response = await _request('GET', 'capabilities');
+      _paged = _map(response['capabilities'] ?? response['data'])['libraryPages'] == true;
       _capabilities = ProviderCapabilities.fromJson(
         _map(response['capabilities'] ?? response['data']),
       );
@@ -135,8 +142,8 @@ class StreamingProvider
 
   @override
   Future<void> refresh() async {
-    _libraryCache = null;
-    _libraryCachedAt = null;
+    _libraries.clear();
+    _loadedAt.clear();
     _catalogCache.clear();
   }
 
@@ -154,47 +161,76 @@ class StreamingProvider
     Map<dynamic, dynamic> payload,
     String additionalParams,
   ) async {
-    final cacheKey = '$action|${jsonEncode(payload)}|$additionalParams';
-    final cached = _catalogCache[cacheKey];
-    if (cached != null && !cached.isExpired) {
-      return cached.copy();
+    final encoded = jsonEncode(payload);
+    final key = '$_requireProfileId|$action|$encoded|$additionalParams';
+    final cached = _catalogCache[key];
+    if (cached != null && !cached.isExpired) return cached.copy();
+    final retryAt = _catalogFailures[key];
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+      if (cached != null) return cached.copy();
+      throw const MusicProviderException('Catalog temporarily unavailable');
     }
-    final inFlight = _catalogInFlight[cacheKey];
-    if (inFlight != null) return inFlight;
+    final pending = _catalogInFlight[key];
+    if (pending != null) return _CatalogCacheEntry.copyOf(await pending);
+    if (_catalogInFlight.length >= 8) {
+      throw const MusicProviderException('Catalog queue is full');
+    }
 
-    final playbackContext = await _playbackContextLoader?.call() ??
-        const StreamingPlaybackContext();
-
-    final request = _request(
-      'POST',
-      'catalog',
-      body: {
-        'action': action,
-        'payload': payload,
-        'additionalParams': additionalParams,
-        if (playbackContext.visitorData != null &&
-            playbackContext.visitorData!.isNotEmpty)
-          'visitorData': playbackContext.visitorData,
-        if (playbackContext.clientIp != null &&
-            playbackContext.clientIp!.isNotEmpty)
-          'clientIp': playbackContext.clientIp,
-      },
-    );
-    _catalogInFlight[cacheKey] = request;
-    try {
-      final raw = await request;
-      final payloadResponse =
-          (raw.containsKey('response') && raw['response'] is Map)
-              ? _map(raw['response'])
-              : raw;
-      if (_catalogCache.length >= _catalogCacheLimit) {
-        _catalogCache.remove(_catalogCache.keys.first);
+    // Register before any asynchronous context lookup. Limit only catalog
+    // traffic, so playback and downloads never wait behind discovery.
+    final generation = _catalogGeneration;
+    final previous = _catalogTail;
+    final slot = Completer<void>();
+    _catalogTail = slot.future;
+    final request = () async {
+      try {
+        await previous;
+        if (generation != _catalogGeneration) {
+          throw const MusicProviderException('Catalog profile changed');
+        }
+        final context = await _playbackContextLoader?.call();
+        if (generation != _catalogGeneration) {
+          throw const MusicProviderException('Catalog profile changed');
+        }
+        final raw = await _request('POST', 'catalog', body: {
+          'action': action,
+          'payload': jsonDecode(encoded),
+          'additionalParams': additionalParams,
+          if (context?.visitorData?.isNotEmpty == true)
+            'visitorData': context!.visitorData,
+          if (context?.clientIp?.isNotEmpty == true)
+            'clientIp': context!.clientIp,
+        });
+        final result = raw['response'] is Map ? _map(raw['response']) : raw;
+        if (result.isEmpty || result.containsKey('error')) {
+          throw const MusicProviderException('Invalid catalog response');
+        }
+        if (generation != _catalogGeneration) {
+          throw const MusicProviderException('Catalog profile changed');
+        }
+        if (_catalogCache.length >= _catalogCacheLimit) {
+          _catalogCache.remove(_catalogCache.keys.first);
+        }
+        _catalogCache[key] = _CatalogCacheEntry(result);
+        _catalogFailures.remove(key);
+        return result;
+      } catch (_) {
+        if (generation == _catalogGeneration) {
+          _catalogFailures.removeWhere((_, until) => until.isBefore(DateTime.now()));
+          if (_catalogFailures.length >= _catalogCacheLimit) {
+            _catalogFailures.remove(_catalogFailures.keys.first);
+          }
+          _catalogFailures[key] = DateTime.now().add(const Duration(seconds: 10));
+          if (cached != null) return cached.copy();
+        }
+        rethrow;
+      } finally {
+        if (generation == _catalogGeneration) _catalogInFlight.remove(key);
+        Timer(const Duration(milliseconds: 250), slot.complete);
       }
-      _catalogCache[cacheKey] = _CatalogCacheEntry(payloadResponse);
-      return payloadResponse;
-    } finally {
-      _catalogInFlight.remove(cacheKey);
-    }
+    }();
+    _catalogInFlight[key] = request;
+    return request;
   }
 
   @override
@@ -241,13 +277,13 @@ class StreamingProvider
 
   @override
   Future<List<ProviderTrack>> getTracks() async {
-    final snapshot = await _loadLibrarySnapshot();
+    final snapshot = await _loadLibrarySnapshot('tracks');
     return snapshot.tracks;
   }
 
   @override
   Future<ProviderTrack?> getTrack(String sourceId) async {
-    final snapshot = await _loadLibrarySnapshot();
+    final snapshot = await _loadLibrarySnapshot('tracks');
     for (final track in snapshot.tracks) {
       if (track.identity.sourceId == sourceId) return track;
     }
@@ -265,13 +301,13 @@ class StreamingProvider
 
   @override
   Future<List<ProviderAlbum>> getAlbums() async {
-    final snapshot = await _loadLibrarySnapshot();
+    final snapshot = await _loadLibrarySnapshot('albums');
     return snapshot.albums;
   }
 
   @override
   Future<ProviderAlbum?> getAlbum(String sourceId) async {
-    final snapshot = await _loadLibrarySnapshot();
+    final snapshot = await _loadLibrarySnapshot('albums');
     for (final album in snapshot.albums) {
       if (album.identity.sourceId == sourceId) return album;
     }
@@ -289,13 +325,13 @@ class StreamingProvider
 
   @override
   Future<List<ProviderArtist>> getArtists() async {
-    final snapshot = await _loadLibrarySnapshot();
+    final snapshot = await _loadLibrarySnapshot('artists');
     return snapshot.artists;
   }
 
   @override
   Future<ProviderArtist?> getArtist(String sourceId) async {
-    final snapshot = await _loadLibrarySnapshot();
+    final snapshot = await _loadLibrarySnapshot('artists');
     for (final artist in snapshot.artists) {
       if (artist.identity.sourceId == sourceId) return artist;
     }
@@ -445,30 +481,50 @@ class StreamingProvider
   Future<List<dynamic>> getSongWithId(String sourceId) =>
       _discovery.getSongWithId(sourceId);
 
-  Future<_StreamingLibrarySnapshot> _loadLibrarySnapshot() async {
-    final cached = _libraryCache;
-    final cachedAt = _libraryCachedAt;
-    if (cached != null &&
-        cachedAt != null &&
-        DateTime.now().difference(cachedAt) < _libraryCacheTtl) {
+  Future<_StreamingLibrarySnapshot> _loadLibrarySnapshot(String kind) async {
+    final key = _paged ? kind : 'all';
+    final cached = _libraries[key];
+    final loaded = _loadedAt[key];
+    if (cached != null && (loaded == null ||
+        DateTime.now().difference(loaded) < _libraryCacheTtl)) {
       return cached;
     }
-    final inFlight = _libraryInFlight;
-    if (inFlight != null) return inFlight;
-
-    final request = _fetchLibrarySnapshot();
-    _libraryInFlight = request;
+    _loadedAt.remove(key);
+    final request = _fetchLibrarySnapshot(key);
+    _libraries[key] = request;
     try {
       final snapshot = await request;
-      _libraryCache = snapshot;
-      _libraryCachedAt = DateTime.now();
+      if (identical(_libraries[key], request)) _loadedAt[key] = DateTime.now();
       return snapshot;
-    } finally {
-      _libraryInFlight = null;
+    } catch (_) {
+      if (identical(_libraries[key], request)) _libraries.remove(key);
+      rethrow;
     }
   }
 
-  Future<_StreamingLibrarySnapshot> _fetchLibrarySnapshot() async {
+  Future<_StreamingLibrarySnapshot> _fetchLibrarySnapshot(String key) async {
+    if (key != 'all') {
+      final data = await readLibraryPages(
+        (query) => _request('GET', 'library', query: query),
+        collections: key == 'tracks'
+            ? const ['favorites', 'recent_plays', 'playlists']
+            : [key],
+      );
+      final tracks = <String, ProviderTrack>{};
+      for (final row in [
+        ..._list(data['favorites']),
+        ..._list(data['recent_plays']),
+        for (final playlist in _list(data['playlists'])) ..._list(playlist['tracks']),
+      ]) {
+        final track = _track(row);
+        tracks.putIfAbsent(track.identity.sourceId, () => track);
+      }
+      return _StreamingLibrarySnapshot(
+        tracks: tracks.values.toList(growable: false),
+        albums: _list(data['albums']).map(_album).toList(growable: false),
+        artists: _list(data['artists']).map(_artist).toList(growable: false),
+      );
+    }
     final response = await _request('GET', 'library');
     final data = _map(response['library'] ?? response['data'] ?? response);
     return _StreamingLibrarySnapshot(
@@ -1019,12 +1075,14 @@ class StreamingProvider
 
   @override
   Future<void> dispose() async {
+    _catalogGeneration++;
+    _catalogFailures.clear();
     _catalog = null;
     _catalogCache.clear();
     _catalogInFlight.clear();
-    _libraryCache = null;
-    _libraryCachedAt = null;
-    _libraryInFlight = null;
+    _libraries.clear();
+    _loadedAt.clear();
+    _paged = false;
     _sourceCache.clear();
     _sourceInFlight.clear();
     _profileId = null;

@@ -77,6 +77,14 @@ void main() {
     expect(adapter.playbackRequestCount, 1);
   });
 
+  test('coalesces paged album reads and preserves version', () async {
+    adapter.paged = true;
+    await provider.initialize(const MusicProviderContext(profileId: 'personal'));
+    final results = await Future.wait([provider.getAlbums(), provider.getAlbums()]);
+    expect(results.first, hasLength(2));
+    expect(adapter.libraryRequestCount, 2);
+  });
+
   test('coalesces concurrent library reads into one server request', () async {
     await Future.wait<dynamic>([
       provider.getTracks(),
@@ -112,7 +120,9 @@ void main() {
       'routes rich catalog requests through streaming server with playback context',
       () async {
     final discovery = provider as MusicDiscoveryProvider;
-    expect(await discovery.getSearchSuggestion('estrella'), ['Estrella Music']);
+    final results = await Future.wait(List.generate(
+        12, (_) => discovery.getSearchSuggestion('estrella')));
+    expect(results.first, ['Estrella Music']);
     expect(
         adapter.lastCatalogRequest?['action'], 'music/get_search_suggestions');
     expect(adapter.lastProfileId, 'personal');
@@ -305,6 +315,7 @@ class _StreamingAdapter implements HttpClientAdapter {
   Map<String, dynamic>? lastDownloadRequest;
   String? lastProfileId;
   int catalogRequestCount = 0;
+  bool paged = false;
   int libraryRequestCount = 0;
   int playbackRequestCount = 0;
   int downloadRequestCount = 0;
@@ -336,6 +347,7 @@ class _StreamingAdapter implements HttpClientAdapter {
         'status': 'success',
         'data': {
           'capabilities': {
+            'libraryPages': paged,
             'search': true,
             'playback': true,
             'tracks': true,
@@ -346,6 +358,22 @@ class _StreamingAdapter implements HttpClientAdapter {
             'sync': true,
           }
         }
+      };
+    } else if (paged && path.endsWith('/library')) {
+      expect(options.queryParameters['collection'], 'albums');
+      final offset = options.queryParameters['offset'] as int;
+      if (offset > 0) expect(options.queryParameters['version'], 7);
+      libraryRequestCount++;
+      body = {
+        'status': 'success',
+        'data': {
+          'version': 7,
+          'hasMore': offset == 0,
+          'nextOffset': offset + 1,
+          'albums': [
+            {'id': 'album$offset', 'title': 'Album $offset'}
+          ],
+        },
       };
     } else if (path.endsWith('/catalog')) {
       catalogRequestCount++;

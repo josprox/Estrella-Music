@@ -124,7 +124,7 @@ class Body extends StatelessWidget {
               child: Obx(
                 () => homeScreenController.networkError.isTrue
                     ? _NetworkError(
-                        onRetry: homeScreenController.loadContentFromNetwork)
+                        onRetry: () => homeScreenController.loadContent(forceRefresh: true))
                     : Obx(() {
                         homeScreenController.disposeDetachedScrollControllers();
 

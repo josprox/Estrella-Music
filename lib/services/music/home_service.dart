@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:audio_service/audio_service.dart';
 import 'package:estrella_music/services/system/nav_parser.dart';
 import 'package:estrella_music/services/system/continuations.dart';
@@ -19,26 +17,27 @@ class HomeService {
 
     final sectionList =
         nav(response.data, single_column_tab + ['sectionListRenderer']);
-    if (sectionList is Map && sectionList.containsKey('continuations')) {
-      requestFunc(additionalParams) async {
-        return (await _musicServices.sendRequest("browse", data,
-                additionalParams: additionalParams))
-            .data;
+    // A continuation is optional. Keep the first page on a timeout or
+    // schema change and never walk an unbounded chain for the home screen.
+    if (sectionList is Map && sectionList['continuations'] is List) {
+      final hasSongs = home.any((section) =>
+          (section['contents'] as List?)?.whereType<MediaItem>().isNotEmpty == true);
+      final token = nav(sectionList, [
+        'continuations', 0, 'nextContinuationData', 'continuation'
+      ]);
+      if (limit > 0 && (!hasSongs || home.length < limit) &&
+          token is String && token.isNotEmpty) {
+        try {
+          final next = await _musicServices.sendRequest('browse', data,
+              additionalParams: getContinuationString(token));
+          final rows = nav(next.data, [
+            'continuationContents', 'sectionListContinuation', 'contents'
+          ]);
+          if (rows is List) home.addAll(parseMixedContent(rows));
+        } catch (_) {
+          if (home.isEmpty) rethrow;
+        }
       }
-
-      parseFunc(contents) => parseMixedContent(contents);
-      final hasSongSection = home.any((section) {
-        final contents = section['contents'];
-        return contents is List && contents.any((item) => item is MediaItem);
-      });
-      // EMusic often returns albums/playlists first. Do not stop at the
-      // requested section count until at least one playable song section has
-      // been found, otherwise Quick Picks stays empty until a manual refresh.
-      final continuationLimit =
-          hasSongSection ? max(0, limit - home.length) : max(1, limit);
-      final x = (await getContinuations(sectionList, 'sectionListContinuation',
-          continuationLimit, requestFunc, parseFunc));
-      home.addAll([...x]);
     }
 
     return home;

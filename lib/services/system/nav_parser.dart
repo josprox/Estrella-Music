@@ -149,18 +149,22 @@ List<Map<String, dynamic>> parseMixedContent(List<dynamic> rows) {
   for (var row in rows) {
     dynamic title;
     dynamic contents = [];
+    if (row is! Map || row.isEmpty) continue;
     if (description_shelf[0] == row.keys.first.toString()) {
       var results = nav(row, description_shelf);
       title = nav(results, ['header', 'runs', 0, 'text']);
       contents = nav(results, description);
     } else {
-      var results = row.values.first;
-      if (!results.containsKey('contents')) {
+      final results = row.values.whereType<Map>().firstWhere(
+          (value) => value['contents'] is List, orElse: () => const {});
+      if (results.isEmpty) {
         continue;
       }
       title = nav(results, carousel_title + ['text']);
 
       for (var result in results['contents']) {
+        if (result is! Map) continue;
+        try {
         var data = nav(result, [mtrir]);
         dynamic content;
         if (data != null) {
@@ -184,9 +188,15 @@ List<Map<String, dynamic>> parseMixedContent(List<dynamic> rows) {
         if (content != null) {
           contents.add(content);
         }
+        } catch (_) {
+          // Skip a single malformed renderer without discarding other shelves.
+          continue;
+        }
       }
 
-      items.add({'title': title, 'contents': contents});
+      if (contents.isNotEmpty) {
+        items.add({'title': title?.toString() ?? '', 'contents': contents});
+      }
     }
   }
   return items;

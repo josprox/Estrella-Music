@@ -71,6 +71,10 @@ class MusicCatalogService extends GetxService {
         : null;
   }
 
+  bool get hasLocalSource =>
+      _providerManager.instanceForProfile(activeProfileId)?.registration.trust ==
+      ProviderTrust.local;
+
   String get activeProviderId => provider.id;
   String get activeProfileId => _profileManager.activeProfile.value!.id;
 

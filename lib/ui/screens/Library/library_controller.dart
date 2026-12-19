@@ -161,8 +161,7 @@ class LibrarySongsController extends GetxController {
     if (Get.isRegistered<MusicCatalogService>()) {
       try {
         final catalog = Get.find<MusicCatalogService>();
-        if (collection == LibrarySongCollection.downloads ||
-            catalog.activeProviderId == 'local.device') {
+        if (catalog.hasLocalSource) {
           final providerTracks = await catalog.tracks();
           for (final track in providerTracks) {
             final item = catalog.mediaItemFromTrack(track);
@@ -717,7 +716,9 @@ class LibraryAlbumsController extends GetxController {
         debugPrint('Error parsing saved album: $error\n$stack');
       }
     }
-    if (Get.isRegistered<MusicCatalogService>()) {
+    // Synchronized profiles already read these entities from SQLite.
+    if (Get.isRegistered<MusicCatalogService>() &&
+        !(Get.isRegistered<SyncService>() && Get.find<SyncService>().isCloudMode)) {
       try {
         final catalog = Get.find<MusicCatalogService>();
         final providerAlbums = await catalog.albums();
@@ -1004,7 +1005,9 @@ class LibraryArtistsController extends GetxController {
         debugPrint('Error parsing followed artist: $error\n$stack');
       }
     }
-    if (Get.isRegistered<MusicCatalogService>()) {
+    // Synchronized profiles already read these entities from SQLite.
+    if (Get.isRegistered<MusicCatalogService>() &&
+        !(Get.isRegistered<SyncService>() && Get.find<SyncService>().isCloudMode)) {
       try {
         final catalog = Get.find<MusicCatalogService>();
         final providerArtists = await catalog.artists();

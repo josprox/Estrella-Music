@@ -1,3 +1,4 @@
+import 'package:estrella_music/music_provider/library_pages.dart';
 import 'package:dio/dio.dart';
 import 'package:estrella_music/generated/l10n.dart';
 import 'package:estrella_music/utils/helpers/helper.dart';
@@ -32,9 +33,15 @@ class SyncHttpClient {
     }
   }
 
-  Future<Map<String, dynamic>?> pull(String baseUrl, String token) async {
+  Future<Map<String, dynamic>?> pull(String baseUrl, String token) =>
+      readLibraryPages((query) => _pullPage(baseUrl, token, query),
+          allowLegacy: true);
+
+  Future<Map<String, dynamic>> _pullPage(
+      String baseUrl, String token, Map<String, dynamic> query) async {
     final response = await _dio.get(
       '${baseUrl}api/sync/pull',
+      queryParameters: query,
       options: Options(headers: _headers(token)),
     );
 
@@ -49,7 +56,7 @@ class SyncHttpClient {
     if (response.data is Map) {
       return Map<String, dynamic>.from(response.data);
     }
-    return null;
+    throw const FormatException("Invalid sync response");
   }
 
   Future<bool> push(

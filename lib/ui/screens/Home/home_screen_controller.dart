@@ -23,7 +23,7 @@ import '/ui/widgets/new_version_dialog.dart';
 class HomeScreenController extends GetxController {
   static const supportedStartupTabs = {0, 1, 3, 4, 5};
   static const _homeCacheTtl = Duration(minutes: 30);
-  static const _recommendationsCacheTtl = Duration(minutes: 30);
+  static const _recommendationsCacheTtl = Duration(hours: 3);
 
   static int _initialTabIndex() {
     final saved = SqliteStore.box('AppPrefs').get('startupTabIndex');
@@ -109,7 +109,8 @@ class HomeScreenController extends GetxController {
     // Home itself has priority. Recommendation sections are expensive catalog
     // lookups, so let the cached/primary view settle before requesting them.
     _recommendationsDelay?.cancel();
-    _recommendationsDelay = Timer(const Duration(seconds: 2), () {
+    if (networkError.value || isClosed) return;
+    _recommendationsDelay = Timer(const Duration(seconds: 8), () {
       unawaited(reloadRecommendations());
     });
   }
@@ -170,7 +171,7 @@ class HomeScreenController extends GetxController {
         if (s.id.isNotEmpty) uniqueSeedsMap[s.id] = s;
       }
       final seedList = uniqueSeedsMap.values.toList()..shuffle();
-      final seeds = seedList.take(4).toList();
+      final seeds = seedList.take(1).toList();
 
       List<MediaItem> recommendations = [];
 
@@ -178,7 +179,7 @@ class HomeScreenController extends GetxController {
         final items = await _relatedOrCatalogSongs(seed, limit: 8);
         if (items.isNotEmpty) {
           items.shuffle();
-          recommendations.addAll(items.take(4));
+          recommendations.addAll(items.take(8));
         }
       }
 
@@ -290,7 +291,7 @@ class HomeScreenController extends GetxController {
         final items = await _relatedOrCatalogSongs(seed, limit: 8);
         if (items.isNotEmpty) {
           items.shuffle();
-          recommendations.addAll(items.take(4));
+          recommendations.addAll(items.take(8));
         }
       }
 
@@ -381,7 +382,7 @@ class HomeScreenController extends GetxController {
         seed.artist!.trim(),
       seed.title.trim(),
     };
-    for (final query in queries) {
+    for (final query in queries.take(1)) {
       if (query.isEmpty) continue;
       final results = await _musicServices.search(
         query,
@@ -426,8 +427,7 @@ class HomeScreenController extends GetxController {
           if (song.id.isNotEmpty) localQuickPicks[song.id] = song;
         }
         // Fallback: If SongsCache & favBox are empty, load directly from provider (e.g. LocalMusicProvider)
-        if (localQuickPicks.isEmpty &&
-            Get.isRegistered<MusicCatalogService>()) {
+        if (localQuickPicks.isEmpty && _musicServices.hasLocalSource) {
           try {
             final catalog = Get.find<MusicCatalogService>();
             final tracks = await catalog.tracks();
@@ -499,7 +499,7 @@ class HomeScreenController extends GetxController {
 
   Future<void> refreshContent() async {
     await loadContent(forceRefresh: true);
-    await reloadRecommendations(force: true);
+    if (!networkError.value) await reloadRecommendations(force: true);
   }
 
   Future<void> _loadContent({required bool forceRefresh}) async {
@@ -604,9 +604,9 @@ class HomeScreenController extends GetxController {
     try {
       List middleContentTemp = [];
       QuickPicks? networkQuickPicks;
-      final homeContentListMap = await _musicServices.getHome(
+      final homeContentListMap = List<dynamic>.of(await _musicServices.getHome(
           limit:
-              Get.find<SettingsScreenController>().noOfHomeScreenContent.value);
+              Get.find<SettingsScreenController>().noOfHomeScreenContent.value));
       if (contentType == "TR") {
         final index = homeContentListMap
             .indexWhere((element) => element['title'] == "Trending");
@@ -681,6 +681,14 @@ class HomeScreenController extends GetxController {
         }
       }
 
+      // Publish the primary view before fetching supplementary sections.
+      middleContent.value = _setContentList(middleContentTemp);
+      fixedContent.value = _setContentList(homeContentListMap);
+      if (fixedContent.isNotEmpty || quickPicks.value.songList.isNotEmpty) {
+        isContentFetched.value = true;
+        networkError.value = false;
+      }
+
       // Merge Explore and Podcast content
       try {
         final exploreData = await _musicServices.explore();
@@ -704,7 +712,10 @@ class HomeScreenController extends GetxController {
     } catch (r) {
       printERROR("Home Content not loaded: $r");
       await Future.delayed(const Duration(seconds: 1));
-      networkError.value = !silent;
+      networkError.value = !silent &&
+          quickPicks.value.songList.isEmpty &&
+          fixedContent.isEmpty &&
+          middleContent.isEmpty;
     }
   }
 
