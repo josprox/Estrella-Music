@@ -21,7 +21,7 @@ void main() {
   });
 
   test('an initialized empty environment remains safe to read', () async {
-    dotenv.loadFromString(envString: '');
+    dotenv.loadFromString(envString: '', isOptional: true);
 
     final configured = await RuntimeEnvironment.load();
 

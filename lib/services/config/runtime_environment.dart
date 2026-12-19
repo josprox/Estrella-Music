@@ -27,7 +27,7 @@ class RuntimeEnvironment {
     } catch (error, stackTrace) {
       // Keep dotenv safe to read even when the asset is unavailable or invalid.
       // This prevents configuration failures from aborting before runApp().
-      dotenv.loadFromString(envString: '');
+      dotenv.loadFromString(envString: '', isOptional: true);
       if (logMissing) {
         debugPrint(
           '[Startup] Could not load ./.env; '
