@@ -16,6 +16,7 @@ void main() {
         uri: Uri.parse('https://stream.example.com/audio.opus'),
         mimeType: 'audio/opus',
         bitrate: 160000,
+        contentLength: 3476984,
         loudnessDb: -7.5,
         headers: {'Authorization': 'Bearer token123'},
       );
@@ -25,6 +26,7 @@ void main() {
       expect(audio.url, 'https://stream.example.com/audio.opus');
       expect(audio.audioCodec, Codec.opus);
       expect(audio.bitrate, 160000);
+      expect(audio.size, 3476984);
       expect(audio.loudnessDb, -7.5);
       expect(audio.headers['Authorization'], 'Bearer token123');
       expect(audio.mimeType, 'audio/opus');

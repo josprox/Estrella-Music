@@ -639,6 +639,9 @@ class StreamingProvider
           if (streamUrl == null || streamUrl.isEmpty) continue;
 
           final uri = Uri.parse(streamUrl);
+          if (!await _canReadAudio(uri, playbackHeaders)) {
+            continue;
+          }
           final isOpus =
               (targetFmt['mimeType']?.toString() ?? '').contains('opus');
           final mimeType = isOpus ? 'audio/webm' : 'audio/mp4';
@@ -662,6 +665,30 @@ class StreamingProvider
       // Recipe resolution failed, will fall back to server
     }
     return null;
+  }
+
+  // Player metadata can be OK while the media host rejects the signed URL.
+  // Read only the first bytes before caching the candidate.
+  Future<bool> _canReadAudio(Uri uri, Map<String, String> headers) async {
+    final response = await _client.getUri<ResponseBody>(
+      uri,
+      options: Options(
+        headers: {...headers, 'Range': 'bytes=0-1023'},
+        responseType: ResponseType.stream,
+        receiveTimeout: const Duration(seconds: 5),
+        validateStatus: (_) => true,
+      ),
+    );
+    final body = response.data;
+    if (body == null) return false;
+    final type = response.headers.value('content-type')?.toLowerCase();
+    if ((response.statusCode != 206 && response.statusCode != 200) ||
+        type?.startsWith('text/') == true ||
+        type?.contains('json') == true) {
+      await body.stream.listen(null).cancel();
+      return false;
+    }
+    return (await body.stream.first).isNotEmpty;
   }
 
   Future<PlaybackSource> _resolvePlayback(ProviderTrack track) async {
@@ -711,7 +738,8 @@ class StreamingProvider
       headers: rawHeaders.map((key, value) => MapEntry(key, value.toString())),
       mimeType: data['mimeType']?.toString(),
       bitrate: _int(data['bitrate']),
-      contentLength: _int(data['size'] ?? data['contentLength']),
+      contentLength: _int(
+          data['size'] ?? data['contentLength'] ?? uri.queryParameters['clen']),
       loudnessDb: _double(data['loudnessDb']) ?? 0,
       expiresAt: data['expiresAt'] == null
           ? _expiryFromUri(uri)

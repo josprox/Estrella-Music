@@ -268,6 +268,17 @@ void main() {
         reason: 'Direct recipe execution avoids server playback endpoint');
   });
 
+  test('skips a recipe URL rejected by the media host', () async {
+    adapter.enableRecipe = true;
+    adapter.rejectFirst = true;
+    final track = (await provider.getTrack('t1'))!;
+    final source = await provider.getPlayback(track);
+    expect(source.uri.path, '/second.m4a');
+    expect(adapter.upstreamPlayerRequestCount, 2);
+    expect(adapter.playbackRequestCount, 0);
+    expect(adapter.probes, 2);
+  });
+
   test(
       'resolves download directly on device via server recipe without server download fallback',
       () async {
@@ -287,6 +298,8 @@ void main() {
 
 class _StreamingAdapter implements HttpClientAdapter {
   bool enableRecipe = false;
+  bool rejectFirst = false;
+  int probes = 0;
   Map<String, dynamic>? lastPlaybackRequest;
   Map<String, dynamic>? lastCatalogRequest;
   Map<String, dynamic>? lastDownloadRequest;
@@ -305,6 +318,16 @@ class _StreamingAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     final path = options.uri.path;
+    if (options.uri.host == 'stream.direct.test') {
+      probes++;
+      expect(options.headers['Range'], 'bytes=0-1023');
+      expect(options.headers['User-Agent'], 'MockClient/1.0');
+      expect(options.headers.containsKey('Authorization'), isFalse);
+      return ResponseBody.fromBytes(
+        [1, 2, 3],
+        rejectFirst && probes == 1 ? 403 : 206,
+      );
+    }
     lastProfileId = options.headers['X-Music-Profile-Id']?.toString();
     dynamic body;
     var status = 200;
@@ -481,13 +504,14 @@ class _StreamingAdapter implements HttpClientAdapter {
           'status': 'success',
           'videoId': 't1',
           'candidates': [
-            {
-              'url': 'https://upstream.test/player',
-              'method': 'POST',
-              'headers': {'User-Agent': 'MockClient/1.0'},
-              'body': {'videoId': 't1'},
-              'playbackHeaders': {'User-Agent': 'MockClient/1.0'},
-            }
+            for (var i = 0; i < (rejectFirst ? 2 : 1); i++)
+              {
+                'url': 'https://upstream.test/player',
+                'method': 'POST',
+                'headers': {'User-Agent': 'MockClient/1.0'},
+                'body': {'videoId': 't1'},
+                'playbackHeaders': {'User-Agent': 'MockClient/1.0'},
+              }
           ]
         }
       };
@@ -498,7 +522,9 @@ class _StreamingAdapter implements HttpClientAdapter {
         'streamingData': {
           'adaptiveFormats': [
             {
-              'url': 'https://stream.direct.test/audio.m4a',
+              'url': upstreamPlayerRequestCount == 1
+                  ? 'https://stream.direct.test/audio.m4a'
+                  : 'https://stream.direct.test/second.m4a',
               'mimeType': 'audio/mp4; codecs="mp4a.40.2"',
               'bitrate': 320000,
               'contentLength': 234567,

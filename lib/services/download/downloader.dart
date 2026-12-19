@@ -8,6 +8,8 @@ import 'package:get/get.dart' hide Response;
 import 'package:estrella_music/services/auth/catalog_recovery_service.dart';
 import 'package:estrella_music/services/background/background_execution_service.dart';
 import 'package:estrella_music/services/download/download_integrity_service.dart';
+import 'package:estrella_music/services/music/playback_source_resolver.dart';
+import 'package:estrella_music/services/music/ranged_audio_source.dart';
 import 'package:estrella_music/services/storage/sqlite_store.dart';
 
 import 'package:estrella_music/ui/screens/Album/album_screen_controller.dart';
@@ -235,14 +237,38 @@ class Downloader extends GetxService {
       if (existingBytes == 0 ||
           contentLength == null ||
           existingBytes < contentLength) {
-        response = await _downloadResumableAudio(
-          uri: playback.uri,
-          destination: temporaryFile,
-          headers: downloadHeaders,
-          expectedSize: contentLength,
-          progressId: progressId,
-          existingBytes: existingBytes,
-        );
+        if (contentLength != null &&
+            contentLength > 0 &&
+            playback.mimeType?.startsWith('audio/') == true) {
+          final ranges = RangedAudioSource(
+            uri: playback.uri,
+            headers: downloadHeaders,
+            length: contentLength,
+            mimeType: playback.mimeType!,
+            renew: () async {
+              final catalog = Get.find<MusicCatalogService>();
+              await catalog.invalidateDownload(song, format: downloadingFormat);
+              final fresh = await catalog.resolveDownload(song,
+                  format: downloadingFormat);
+              if (fresh.type != PlaybackSourceType.authorizedStream) {
+                return null;
+              }
+              return PlaybackSourceResolver.audioFromPlaybackSource(fresh);
+            },
+          );
+          await ranges.downloadTo(temporaryFile, existingBytes, (count) {
+            songProgressMap[progressId] = count * 100 ~/ contentLength;
+          });
+        } else {
+          response = await _downloadResumableAudio(
+            uri: playback.uri,
+            destination: temporaryFile,
+            headers: downloadHeaders,
+            expectedSize: contentLength,
+            progressId: progressId,
+            existingBytes: existingBytes,
+          );
+        }
       } else {
         songProgressMap[progressId] = 100;
         printINFO(
@@ -254,17 +280,15 @@ class Downloader extends GetxService {
         throw const FileSystemException(
             'The audio stream returned an empty file');
       }
-      final finalFile = File(filePath);
-      if (await finalFile.exists()) await finalFile.delete();
-      await temporaryFile.rename(filePath);
       if (!await DownloadIntegrityService.isPlausibleAudioFile(
-        finalFile,
+        temporaryFile,
         expectedSize: contentLength ?? 0,
       )) {
-        await finalFile.delete();
+        await temporaryFile.delete();
         throw const FileSystemException(
             'The audio stream is not a valid audio file');
       }
+      final finalFile = await temporaryFile.rename(filePath);
       stopwatch.stop();
       final bytes = await finalFile.length();
       final seconds = stopwatch.elapsedMilliseconds / 1000;

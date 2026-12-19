@@ -22,6 +22,7 @@ import 'package:estrella_music/services/music/playback_completion_policy.dart';
 import 'package:estrella_music/services/music/playback_source_resolver.dart';
 
 import '/models/hm_streaming_data.dart';
+import 'ranged_audio_source.dart';
 
 import 'package:estrella_music/ui/player/player_controller.dart';
 import 'package:estrella_music/ui/screens/Home/home_screen_controller.dart';
@@ -233,71 +234,85 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
 
   void _notifyAudioHandlerAboutPlaybackEvents() {
     _playerSubscriptions.add(_player.playbackEventStream.listen(
-      (PlaybackEvent event) {
-        _broadcastPlaybackState(event);
-      },
-      onError: (Object e, StackTrace st) async {
-        printERROR('Audio player playback stream error: $e');
-        if (isSongLoading) {
-          return;
-        }
-        final requestId = _playbackRequestId;
-        Duration curPos = _player.position;
-        final savedIndex = currentIndex;
-        await _player.stop();
-
-        if (requestId != _playbackRequestId || isSongLoading) {
-          return;
-        }
-
-        // Check if we are still on the same song and attempt to recover
-        if (savedIndex == currentIndex &&
-            savedIndex is int &&
-            savedIndex >= 0 &&
-            savedIndex < queue.value.length) {
-          final failedSong = queue.value[savedIndex];
-          try {
-            final cacheBox = SqliteStore.box("SongsUrlCache");
-            if (cacheBox.containsKey(failedSong.id)) {
-              await cacheBox.delete(failedSong.id);
-            }
-          } catch (_) {}
-          final attempts = _playbackRecoveryAttempts[failedSong.id] ?? 0;
-          if (attempts >= 2) {
-            isSongLoading = false;
-            _notifyPlayError(S.current.operationFailed);
-            playbackState.add(
-              playbackState.value.copyWith(
-                processingState: AudioProcessingState.error,
-                errorMessage: e.toString(),
-              ),
-            );
-            return;
-          }
-          _playbackRecoveryAttempts[failedSong.id] = attempts + 1;
-          printINFO(
-            "Attempting to recover playback for song index $currentIndex at position $curPos",
-          );
-          try {
-            await customAction("playByIndex", {
-              'index': currentIndex,
-              'newUrl': true,
-              'forceCatalogRecovery': attempts > 0,
-            });
-            if (_playbackRequestId != requestId + 1) {
-              return;
-            }
-            await _player.seek(curPos);
-            playbackState.add(
-              playbackState.value.copyWith(updatePosition: curPos),
-            );
-            unawaited(_startPlayback());
-          } catch (recoveryErr) {
-            printERROR("Auto recovery failed: $recoveryErr");
-          }
-        }
-      },
+      _broadcastPlaybackState,
+      onError: _handlePlaybackError,
     ));
+    // just_audio 0.10 also delivers native failures as PlayerException data.
+    _playerSubscriptions.add(_player.errorStream.listen(
+      _handlePlaybackError,
+      onError: _handlePlaybackError,
+    ));
+  }
+
+  int? _recoveringRequestId;
+
+  Future<void> _handlePlaybackError(Object e) async {
+    printERROR("Audio playback failed (${e.runtimeType})");
+    if (isSongLoading) {
+      return;
+    }
+    final requestId = _playbackRequestId;
+    Duration curPos = _player.position;
+    final savedIndex = currentIndex;
+    if (_recoveringRequestId == requestId) return;
+    _recoveringRequestId = requestId;
+    try {
+      await _player.stop();
+    } catch (error) {
+      printERROR("Player stop failed (${error.runtimeType})");
+    }
+
+    if (requestId != _playbackRequestId || isSongLoading) {
+      return;
+    }
+
+    // Check if we are still on the same song and attempt to recover
+    if (savedIndex == currentIndex &&
+        savedIndex is int &&
+        savedIndex >= 0 &&
+        savedIndex < queue.value.length) {
+      final failedSong = queue.value[savedIndex];
+      try {
+        final cacheBox = SqliteStore.box("SongsUrlCache");
+        if (cacheBox.containsKey(failedSong.id)) {
+          await cacheBox.delete(failedSong.id);
+        }
+      } catch (_) {}
+      final attempts = _playbackRecoveryAttempts[failedSong.id] ?? 0;
+      if (attempts >= 2) {
+        isSongLoading = false;
+        _notifyPlayError(S.current.operationFailed);
+        playbackState.add(
+          playbackState.value.copyWith(
+            processingState: AudioProcessingState.error,
+            errorMessage: S.current.operationFailed,
+          ),
+        );
+        return;
+      }
+      _playbackRecoveryAttempts[failedSong.id] = attempts + 1;
+      printINFO(
+        "Attempting to recover playback for song index $currentIndex at position $curPos",
+      );
+      try {
+        await customAction("playByIndex", {
+          'index': currentIndex,
+          'newUrl': true,
+          'forceCatalogRecovery': attempts > 0,
+        });
+        if (_playbackRequestId != requestId + 1) {
+          return;
+        }
+        if (curPos > Duration.zero && currentSongUrl != null) {
+          await _player.seek(curPos);
+          playbackState.add(
+            playbackState.value.copyWith(updatePosition: curPos),
+          );
+        }
+      } catch (recoveryErr) {
+        printERROR("Auto recovery failed: $recoveryErr");
+      }
+    }
   }
 
   Timer? _nearEndWatchdogTimer;
@@ -420,10 +435,11 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
   /// just_audio's play() only completes when playback pauses or ends, so it
   /// must never be awaited by flows that hold transition flags.
   Future<void> _startPlayback() async {
+    final requestId = _playbackRequestId;
     try {
       await _player.play();
     } catch (e) {
-      printERROR('Player play() failed: $e');
+      if (requestId == _playbackRequestId) await _handlePlaybackError(e);
     }
   }
 
@@ -520,13 +536,44 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
     }
   }
 
-  AudioSource _createAudioSource(MediaItem mediaItem) {
+  AudioSource _createAudioSource(MediaItem mediaItem, Audio audio) {
     final url = mediaItem.extras!['url'] as String;
     final rawHeaders = mediaItem.extras?['playbackHeaders'];
     Map<String, String>? headers;
     if (rawHeaders is Map && rawHeaders.isNotEmpty) {
       headers = Map<String, String>.from(
         rawHeaders.map((k, v) => MapEntry(k.toString(), v.toString())),
+      );
+    }
+    final remoteUri = Uri.tryParse(url);
+    if (remoteUri != null &&
+        (remoteUri.scheme == 'https' || remoteUri.scheme == 'http') &&
+        audio.size > 0 &&
+        audio.mimeType?.startsWith('audio/') == true) {
+      isPlayingUsingLockCachingSource =
+          Get.find<SettingsScreenController>().cacheSongs.isTrue;
+      final requestId = _playbackRequestId;
+      return RangedAudioSource(
+        uri: remoteUri,
+        headers: audio.headers,
+        length: audio.size,
+        renew: () async {
+          if (requestId != _playbackRequestId) return null;
+          final fresh = await checkNGetUrl(
+            mediaItem.id,
+            providerTrack: mediaItem,
+            generateNewUrl: true,
+            offlineReplacementUrl: true,
+          );
+          return requestId == _playbackRequestId ? fresh.audio : null;
+        },
+        mimeType: audio.mimeType!,
+        cacheFile: isPlayingUsingLockCachingSource
+            ? File(
+                "$_cacheDir/cachedSongs/${PlaybackSourceResolver.cacheFileName(mediaItem.id, mediaItem)}",
+              )
+            : null,
+        tag: mediaItem,
       );
     }
     if (url.contains('/cache') ||
@@ -545,7 +592,7 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
       );
     }
 
-    printINFO("Playing Using AudioSource.uri (headers: $headers)");
+    printINFO("Playing Using AudioSource.uri (headers: ${headers?.keys})");
     isPlayingUsingLockCachingSource = false;
     final uri = url.startsWith('http://') ||
             url.startsWith('https://') ||
@@ -917,10 +964,10 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
             await _playList.clear();
           }
           try {
-            await _playList.add(_createAudioSource(currentSong));
+            await _playList.add(_createAudioSource(currentSong, streamInfo.audio!));
           } catch (_) {
             await _player.setAudioSource(_playList);
-            await _playList.add(_createAudioSource(currentSong));
+            await _playList.add(_createAudioSource(currentSong, streamInfo.audio!));
           }
           if (requestId != _playbackRequestId) {
             return;
@@ -943,9 +990,8 @@ class MyAudioHandler extends BaseAudioHandler with GetxServiceMixin {
             }
             _broadcastPlaybackState();
           } else {
-            try {
-              await _player.seek(Duration.zero);
-            } catch (_) {}
+            // A freshly added source already starts at zero. Seeking before
+            // MPV opens the stream fails on Windows.
             unawaited(_startPlayback());
             _broadcastPlaybackState();
           }

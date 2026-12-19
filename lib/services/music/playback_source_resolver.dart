@@ -173,7 +173,7 @@ class PlaybackSourceResolver {
         duration: 0,
         loudnessDb: source.loudnessDb,
         url: source.uri.toString(),
-        size: 0,
+        size: source.contentLength ?? 0,
         headers: source.headers,
         mimeType: source.mimeType,
       );
