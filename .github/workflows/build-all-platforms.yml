@@ -231,6 +231,7 @@ jobs:
           set -euo pipefail
           mkdir -p distribution/linux
           tar -czf distribution/linux/EstrellaMusic-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+          cp distribution/linux/EstrellaMusic-linux-x64.tar.gz distribution/linux/EstrellaMusic_Linux_Portable.tar.gz
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
           cd distribution/flatpak
           flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir com.josprox.EstrellaMusic.yml || true
@@ -283,6 +284,8 @@ jobs:
           & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /DMyAppVersion="${{ needs.detect-version.outputs.version }}" 'distribution/compilador.iss'
           $installer = Get-Item distribution/EstrellaMusic*.exe | Select-Object -First 1
           Move-Item -Force $installer.FullName 'distribution/windows/EstrellaMusic-windows-installer.exe'
+          Copy-Item -LiteralPath 'distribution/windows/EstrellaMusic-windows-installer.exe' -Destination 'distribution/windows/EstrellaMusicInstaller.exe'
+          Compress-Archive -Path 'build/windows/x64/runner/Release/*' -DestinationPath 'distribution/windows/EstrellaMusic_Portable.zip' -Force
       - uses: actions/upload-artifact@v4
         with:
           name: estrella-music-windows-${{ needs.detect-version.outputs.version }}-${{ needs.detect-version.outputs.build_number }}
@@ -324,6 +327,7 @@ jobs:
           mkdir -p distribution/apple/ios/Payload
           cp -R build/ios/iphoneos/Runner.app distribution/apple/ios/Payload/
           (cd distribution/apple/ios && zip -qry ../EstrellaMusic-ios-unsigned.ipa Payload)
+          cp distribution/apple/EstrellaMusic-ios-unsigned.ipa distribution/apple/EstrellaMusic.ipa
           rm -rf distribution/apple/ios
       - name: Build macOS application
         run: flutter build macos --release
@@ -333,6 +337,7 @@ jobs:
           app_path="$(find build/macos/Build/Products/Release -maxdepth 1 -name '*.app' -print -quit)"
           test -n "$app_path"
           ditto -c -k --sequesterRsrc --keepParent "$app_path" distribution/apple/EstrellaMusic-macos.zip
+          cp distribution/apple/EstrellaMusic-macos.zip distribution/apple/EstrellaMusic_macOS_Portable.zip
       - uses: actions/upload-artifact@v4
         with:
           name: estrella-music-apple-${{ needs.detect-version.outputs.version }}-${{ needs.detect-version.outputs.build_number }}

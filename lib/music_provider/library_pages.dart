@@ -1,3 +1,38 @@
+import 'package:dio/dio.dart';
+
+/// A throttled page is safe to repeat. Keep the cursor and already received
+/// pages in memory, and never retry writes or advance on an incomplete page.
+Future<Response<dynamic>> requestLibraryPage(
+  Future<Response<dynamic>> Function() request, {
+  Future<void> Function(Duration) wait = Future<void>.delayed,
+}) async {
+  for (var attempt = 0;; attempt++) {
+    try {
+      final response = await request();
+      if (!const {429, 502, 503, 504}.contains(response.statusCode)) {
+        return response;
+      }
+      throw DioException.badResponse(
+        statusCode: response.statusCode!,
+        requestOptions: response.requestOptions,
+        response: response,
+      );
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      final transient = const {429, 502, 503, 504}.contains(status) ||
+          error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.connectionError;
+      if (!transient || attempt >= 2) rethrow;
+      final retryAfter =
+          int.tryParse(error.response?.headers.value('retry-after') ?? '');
+      if (retryAfter != null && retryAfter > 120) rethrow;
+      final seconds = retryAfter ?? (status == 429 ? 60 : 1 << attempt);
+      await wait(Duration(seconds: seconds < 1 ? 1 : seconds));
+    }
+  }
+}
+
 /// Assemble a consistent snapshot before handing anything to local storage.
 Future<Map<String, dynamic>> readLibraryPages(
   Future<Map<String, dynamic>> Function(Map<String, dynamic>) fetch, {
@@ -18,7 +53,7 @@ Future<Map<String, dynamic>> readLibraryPages(
     while (true) {
       final response = await fetch({
         'collection': kind,
-        'limit': kind == 'playlists' ? 1 : 150,
+        'limit': kind == 'playlists' ? 3 : 200,
         'offset': offset,
         if (version != null) 'version': version,
       });

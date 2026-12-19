@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:estrella_music/music_provider/library_pages.dart';
+import 'package:estrella_music/services/sync/repository/sync_local_repository.dart';
 import 'package:estrella_music/music_provider/providers/local_song_metadata_store.dart';
 import 'package:estrella_music/profiles/profile_storage_namespace.dart';
 import 'package:estrella_music/services/storage/sqlite_store.dart';
@@ -21,6 +23,50 @@ void main() {
     SqliteStore.boxNameResolver = null;
     SqliteStore.boxBackendResolver = null;
     if (await directory.exists()) await directory.delete(recursive: true);
+  });
+
+  test('paged eMusic bootstrap survives closing and reopening SQLite', () async {
+    Future<void> openProfile() => ProfileStorageNamespace.activateAndOpen(
+          profileId: 'fresh',
+          providerId: 'joss.streaming',
+        );
+
+    await openProfile();
+    final snapshot = await readLibraryPages((query) async {
+      final kind = query['collection'] as String;
+      final offset = query['offset'] as int;
+      return {
+        'data': {
+          'version': 12,
+          'hasMore': offset == 0,
+          'nextOffset': offset + 1,
+          kind: [
+            if (kind == 'playlists')
+              {
+                'playlistId': 'list$offset',
+                'title': 'List $offset',
+                'tracks': [
+                  {'videoId': 'song$offset'}
+                ],
+              }
+            else
+              {'videoId': 'song$offset', 'browseId': 'album$offset'},
+          ],
+        }
+      };
+    });
+    final repo = SyncLocalRepository();
+    await repo.mergePlaylists(snapshot['playlists']);
+    await repo.replaceBoxValues('LIBFAV', snapshot['favorites']);
+    await repo.replaceBoxValues('LibraryAlbums', snapshot['albums'],
+        idKeys: ['browseId']);
+    await SqliteStore.close();
+    await SqliteStore.initialize(directory.path, migrateLegacyHive: false);
+    await openProfile();
+    expect(SqliteStore.box('LibraryPlaylists').length, 2);
+    expect(SqliteStore.box('LIBFAV').get('song1')['videoId'], 'song1');
+    expect(SqliteStore.box('LibraryAlbums').get('album1')['browseId'], 'album1');
+    expect(SqliteStore.box('list1').get(0)['videoId'], 'song1');
   });
 
   test('favorites, playlists, history, cache and playback state are isolated',

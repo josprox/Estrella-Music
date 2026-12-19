@@ -500,6 +500,22 @@ class SyncService extends GetxService {
     }
   }
 
+  /// Profile activation may already be downloading the initial snapshot.
+  /// Never start a second full download when onboarding finishes.
+  Future<bool> ensureInitialLibrary() async {
+    if (!isCloudMode || !_authService.isAuthenticated.value) return false;
+    final account = _accountKey;
+    final running = _pullCompletion;
+    if (running != null) await running.future;
+    if (!isCloudMode || _accountKey != account) return false;
+    if (_musicDatabase.isBootstrapComplete(account)) return true;
+    if (_hasPendingLocalChanges) {
+      _schedulePush(delay: Duration.zero);
+      return false;
+    }
+    return pull();
+  }
+
   Future<bool> pull() async {
     if (_authoritativeUploadInProgress) return false;
     if (!isCloudMode || !_authService.isAuthenticated.value) {
@@ -525,15 +541,21 @@ class SyncService extends GetxService {
     final pullCompletion = Completer<void>();
     _pullCompletion = pullCompletion;
     final revisionAtStart = _localMutationRevision;
+    final accountAtStart = _accountKey;
+    final serverAtStart = _normalizedBaseUrl();
     lastStatusMessage.value = S.current.syncDownloading;
 
     try {
       final token = await _authService.getAccessToken();
-      if (_musicDatabase.isBootstrapComplete(_accountKey)) {
+      if (!isCloudMode || _accountKey != accountAtStart ||
+          _normalizedBaseUrl() != serverAtStart) {
+        return false;
+      }
+      if (_musicDatabase.isBootstrapComplete(accountAtStart)) {
         return await _pullIncremental(token ?? '');
       }
       final responseData =
-          await _httpClient.pull(_normalizedBaseUrl(), token ?? "");
+          await _httpClient.pull(serverAtStart, token ?? "");
 
       if (responseData == null) {
         lastStatusMessage.value = S.current.syncDownloadFailed;
@@ -544,6 +566,10 @@ class SyncService extends GetxService {
       // Never apply a remote snapshot over a mutation made while the request
       // was in flight. The pending push will run after this pull releases the
       // coordinator.
+      if (!isCloudMode || _accountKey != accountAtStart ||
+          _normalizedBaseUrl() != serverAtStart) {
+        return false;
+      }
       if (_localMutationRevision != revisionAtStart ||
           _hasPendingLocalChanges) {
         lastStatusMessage.value = S.current.syncLocalChangesFirst;
@@ -616,7 +642,7 @@ class SyncService extends GetxService {
       if (e is DioException) {
         printERROR(
           'SyncService pull HTTP: status=${e.response?.statusCode} | '
-          'data=${e.response?.data}',
+          'type=${e.type}',
         );
       }
       printERROR('SyncService pull failed: $e\n$stack');

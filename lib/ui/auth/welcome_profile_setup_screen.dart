@@ -103,21 +103,17 @@ class _WelcomeProfileSetupScreenState extends State<WelcomeProfileSetupScreen> {
         await profileManager.switchProfile(created.id);
       }
 
-      final box = await SqliteStore.openBox('AppPrefs');
-      await box.put('welcomeProfileOnboardingCompleted', true);
-      await box.close();
-
+      String? syncWarning;
       if (profileManager.activeProfileMaySync &&
           Get.isRegistered<SyncService>()) {
         if (mounted) {
           setState(
               () => _setupStepMessage = 'Sincronizando con tu nube eMusic...');
         }
-        try {
-          await Get.find<SyncService>()
-              .pull()
-              .timeout(const Duration(seconds: 15));
-        } catch (_) {}
+        final sync = Get.find<SyncService>();
+        if (!await sync.ensureInitialLibrary()) {
+          syncWarning = sync.lastStatusMessage.value;
+        }
       } else {
         if (mounted) {
           setState(() => _setupStepMessage = 'Cargando biblioteca local...');
@@ -127,10 +123,15 @@ class _WelcomeProfileSetupScreenState extends State<WelcomeProfileSetupScreen> {
       if (mounted) {
         setState(() => _setupStepMessage = 'Casi listo...');
       }
+      final box = await SqliteStore.openBox('AppPrefs');
+      await box.put('welcomeProfileOnboardingCompleted', true);
+      await box.close();
+
       await ProfileSwitcher.refreshActiveContext();
       await Future.delayed(const Duration(milliseconds: 500));
 
       Get.offAll(() => const Home());
+      if (syncWarning != null) Get.snackbar('eMusic', syncWarning);
     } catch (e) {
       if (mounted) {
         Get.snackbar('Configuración', 'Error al preparar perfil: $e');

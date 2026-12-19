@@ -39,11 +39,14 @@ class SyncHttpClient {
 
   Future<Map<String, dynamic>> _pullPage(
       String baseUrl, String token, Map<String, dynamic> query) async {
-    final response = await _dio.get(
-      '${baseUrl}api/sync/pull',
-      queryParameters: query,
-      options: Options(headers: _headers(token)),
-    );
+    final response = await requestLibraryPage(() => _dio.get<dynamic>(
+          '${baseUrl}api/sync/pull',
+          queryParameters: query,
+          options: Options(
+            headers: _headers(token),
+            receiveTimeout: const Duration(seconds: 45),
+          ),
+        ));
 
     if (response.statusCode != 200 || response.data == null) {
       throw DioException(

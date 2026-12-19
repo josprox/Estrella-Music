@@ -1,10 +1,10 @@
-import '../library_pages.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
-import 'package:get/get.dart';
+import 'package:get/get.dart' hide Response;
 
+import '../library_pages.dart';
 import '../models/music_identity.dart';
 import '../models/playback_source.dart';
 import '../models/provider_capabilities.dart';
@@ -979,12 +979,14 @@ class StreamingProvider
             ? '$base/api/music/$path'
             : '$base/api/music/provider/$path');
     try {
-      final response = await _client.request<dynamic>(
+      final pagedRead = method == 'GET' && path == 'library' && query != null;
+      Future<Response<dynamic>> send() => _client.request<dynamic>(
         fullPath,
         queryParameters: query,
         data: body,
         options: Options(
           method: method,
+          receiveTimeout: pagedRead ? const Duration(seconds: 45) : null,
           headers: {
             if (token.isNotEmpty) 'Authorization': 'Bearer $token',
             'Accept': 'application/json',
@@ -993,6 +995,7 @@ class StreamingProvider
           validateStatus: (_) => true,
         ),
       );
+      final response = pagedRead ? await requestLibraryPage(send) : await send();
       final data = _map(response.data);
       if ((response.statusCode ?? 500) >= 400 || data['status'] == 'error') {
         throw MusicProviderException(
